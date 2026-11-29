@@ -1,52 +1,21 @@
-# Spec Canónica — Módulo `kardex`
+# Spec Canónica — `kardex`
 
-## 1. Alcance y Propósito
-Bitácora inmutable de entradas y salidas de inventario generadas por **Compras**, **Ventas**, **Producción** y **Embarrilados** (incluidas sus anulaciones). Es solo de lectura hacia el usuario final; los registros se insertan únicamente desde servicios internos dentro de la misma `@Transactional` que modifica el saldo.
+## Purpose
 
-## 2. Tablas Propias
-- `kardex_movimientos`: `id`, `fecha`, `item_tipo` (`INSUMO | CERVEZA | BARRIL`), `insumo_id` / `cerveza_id` / `barril_stock_id` (XOR estricto), `tipo_movimiento` (`ENTRADA | SALIDA`), `origen_tipo` (`COMPRA | ANULACION_COMPRA | VENTA | ANULACION_VENTA | PRODUCCION | EMBARRILADO | ANULACION_EMBARRILADO`), `origen_id`, `cantidad`, `saldo_resultante`, `descripcion`.
+Registra y expone de forma inmutable todas las entradas y salidas de inventario (`INSUMO`, `CERVEZA` a granel y `BARRIL` lleno) generadas por compras, ventas, producción, embarrilados y sus anulaciones.
 
-## 3. Contratos REST (`/api/kardex`)
+## Requirements
 
-### `GET /api/kardex`
-- **Query params**: `itemTipo` (`INSUMO | CERVEZA | BARRIL`), `insumoId`, `cervezaId`, `capacidadBarrilLitros`, `tipoMovimiento` (`ENTRADA | SALIDA`), `origenTipo`, `desde`, `hasta`, `page` (default `0`), `size` (default `25`).
-- **200 OK** (respuesta paginada):
-```json
-{
-  "content": [
-    {
-      "id": 12,
-      "fecha": "2026-11-29T01:15:00Z",
-      "itemTipo": "BARRIL",
-      "itemId": 1,
-      "itemNombre": "Murken IPA (Barril 30 L)",
-      "unidadMedida": "barril",
-      "tipoMovimiento": "ENTRADA",
-      "origenTipo": "EMBARRILADO",
-      "origenId": 3,
-      "cantidad": 3.000,
-      "saldoResultante": 4.000,
-      "descripcion": "Embarrilado #3: 3 x 30 L"
-    }
-  ],
-  "page": 0,
-  "size": 25,
-  "totalElements": 1,
-  "totalPages": 1
-}
-```
+### Requirement: Bitácora inmutable de movimientos con referencia exclusiva
+El sistema MUST registrar cada movimiento en `kardex_movimientos` con exactamente una referencia válida (`insumo_id`, `cerveza_id` o `barril_stock_id`), `tipo_movimiento` (`ENTRADA` | `SALIDA`), `origen_tipo` permitido y `saldo_resultante >= 0`, sin permitir edición ni eliminación.
 
-## 4. Servicios Internos
-- **Consume**: lecturas mínimas de nombres de ítem o joins controlados para proyección de listado.
-- **Expone a otros módulos**: `KardexService`:
-  - `registrarEntradaInsumo(insumoId, origenTipo, origenId, cantidad, saldoResultante, descripcion)`
-  - `registrarSalidaInsumo(insumoId, origenTipo, origenId, cantidad, saldoResultante, descripcion)`
-  - `registrarEntradaCerveza(cervezaId, origenTipo, origenId, cantidad, saldoResultante, descripcion)`
-  - `registrarSalidaCerveza(cervezaId, origenTipo, origenId, cantidad, saldoResultante, descripcion)`
-  - `registrarEntradaBarril(barrilStockId, origenTipo, origenId, cantidadBarriles, saldoResultante, descripcion)`
-  - `registrarSalidaBarril(barrilStockId, origenTipo, origenId, cantidadBarriles, saldoResultante, descripcion)`
-  - `listarRecientes(int limite)` (para `dashboard`).
+#### Scenario: Registro de entrada y salida desde servicios internos
+- **WHEN** un módulo transaccional invoca `KardexService` dentro de su transacción
+- **THEN** se inserta el movimiento con `saldo_resultante` coherente y referencia exclusiva al ítem afectado
 
-## 5. Frontend (`frontend/src/modules/kardex/`)
-- Ruta: `/kardex`.
-- Tabla paginada con filtros por tipo de ítem (`Insumo`, `Cerveza granel`, `Barril`), entrada/salida, origen y rango de fechas.
+### Requirement: Consulta paginada y filtrable de movimientos
+El módulo `kardex` SHALL exponer `GET /api/kardex` en modo solo lectura paginado y filtrable por `itemTipo`, `insumoId`, `cervezaId`, `capacidadBarrilLitros`, `tipoMovimiento`, `origenTipo` y rango de fechas.
+
+#### Scenario: Consulta filtrada por origen y rango de fechas
+- **WHEN** el usuario consulta `GET /api/kardex` aplicando filtros de tipo e intervalo temporal
+- **THEN** el sistema responde HTTP `200 OK` con la página ordenada cronológicamente en orden descendente

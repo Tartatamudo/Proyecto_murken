@@ -1,51 +1,21 @@
-# Spec Canónica — Módulo `compras`
+# Spec Canónica — `compras`
 
-## 1. Alcance y Propósito
-Registro de compras de insumos con cantidad, costo unitario y costo total. Cada compra aumenta el stock global del insumo, registra su entrada en el Kardex y evalúa alertas. Soporta anulación con validación de saldo suficiente.
+## Purpose
 
-## 2. Tablas Propias
-- `compras`: `id`, `insumo_id` FK, `cantidad` (`> 0`), `costo_unitario` (`>= 0`), `costo_total` (`>= 0`), `estado` (`ACTIVA`, `ANULADA`), `fecha`, `observacion`, `anulada_en`, `motivo_anulacion`, `created_at`.
+Registra las compras de insumos con cantidad, costo unitario y costo total en `compras`, aumentando el saldo global del insumo, registrando la entrada en Kardex y reevaluando alertas; soporta anulación con reversión atómica.
 
-## 3. Contratos REST (`/api/compras`)
+## Requirements
 
-### `GET /api/compras`
-- **Query params**: `insumoId`, `estado` (`ACTIVA | ANULADA`), `desde`, `hasta`.
-- **200 OK**: lista ordenada por `fecha DESC`:
-```json
-[
-  {
-    "id": 10,
-    "insumoId": 1,
-    "insumoNombre": "Malta Pale Ale",
-    "unidadMedida": "kg",
-    "cantidad": 50.000,
-    "costoUnitario": 1400.00,
-    "costoTotal": 70000.00,
-    "estado": "ACTIVA",
-    "fecha": "2026-11-29T01:00:00Z",
-    "observacion": "Saco 25kg x2",
-    "anuladaEn": null,
-    "motivoAnulacion": null
-  }
-]
-```
+### Requirement: Registro atómico de compras de insumos
+El sistema MUST permitir registrar una compra válida mediante `POST /api/compras` aumentando `insumos.stock_actual`, insertando una `ENTRADA` en `kardex_movimientos` (`origen_tipo = COMPRA`) y reevaluando la alerta del insumo dentro de la misma `@Transactional`.
 
-### `GET /api/compras/{id}`
-- **200 OK** | **404 Not Found**.
+#### Scenario: Compra exitosa aumenta stock y resuelve alerta
+- **WHEN** el usuario registra `POST /api/compras` con `insumoId` activo, `cantidad > 0`, `costoUnitario >= 0` y `costoTotal >= 0`
+- **THEN** el sistema responde HTTP `201 Created` con el `stockResultante` actualizado, movimiento `COMPRA` en Kardex y alerta reevaluada
 
-### `POST /api/compras`
-- **Request**: `{ "insumoId": 1, "cantidad": 50.000, "costoUnitario": 1400.00, "costoTotal": 70000.00, "fecha": "...", "observacion": "..." }` (`fecha` y `observacion` opcionales; si `costoTotal` u otro falta se exige o valida consistencia según payload).
-- **201 Created**: devuelve compra registrada + `{ stockResultante, alertaActiva }`.
-- **400 Bad Request** (cantidad `<= 0` o costos `< 0`) | **404 Not Found** (insumo inexistente) | **409 Conflict** (insumo inactivo).
+### Requirement: Anulación de compra con protección contra saldo negativo
+El sistema SHALL permitir anular una compra `ACTIVA` mediante `POST /api/compras/{id}/anular` con `motivo` obligatorio solo si `insumos.stock_actual >= compra.cantidad`, descontando el stock, registrando `SALIDA` (`ANULACION_COMPRA`) en Kardex y reevaluando alertas.
 
-### `POST /api/compras/{id}/anular`
-- **Request**: `{ "motivo": "Error de digitación en factura" }` (`motivo` obligatorio).
-- **200 OK**: marca `estado = ANULADA`, descuenta `cantidad` del insumo, registra `SALIDA` en Kardex (`origen_tipo = ANULACION_COMPRA`) y reevalúa alertas.
-- **404 Not Found** | **409 Conflict** (ya estaba anulada o `stock_actual < cantidad` para revertir sin quedar negativo).
-
-## 4. Servicios Internos (`@Transactional`)
-- **Consume**: `InsumoService`, `KardexService`, `AlertaService`.
-
-## 5. Frontend (`frontend/src/modules/compras/`)
-- Ruta: `/compras`.
-- Formulario de registro (selector de insumo activo, cantidad, cálculo automático asistido de `costoUnitario` ↔ `costoTotal` editable), tabla histórica con filtros y acción «Anular» con diálogo de motivo.
+#### Scenario: Rechazo de anulación cuando el stock ya fue consumido
+- **WHEN** se intenta anular una compra cuya `cantidad` supera el `stock_actual` disponible del insumo
+- **THEN** el sistema responde HTTP `409 Conflict` sin modificar la compra, el stock ni el Kardex

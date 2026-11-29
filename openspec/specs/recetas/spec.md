@@ -1,53 +1,21 @@
-# Spec Canónica — Módulo `recetas`
+# Spec Canónica — `recetas`
 
-## 1. Alcance y Propósito
-Define las recetas de producción: cerveza objetivo, litros a granel que rinde una preparación y lista de insumos con sus cantidades requeridas.
+## Purpose
 
-## 2. Tablas Propias
-- `recetas`: `id`, `nombre` (único), `cerveza_id` FK, `litros_rendimiento` (`> 0`), `activa`, `created_at`, `updated_at`.
-- `receta_insumos`: `id`, `receta_id` FK (`ON DELETE CASCADE`), `insumo_id` FK, `cantidad` (`> 0`), `UNIQUE (receta_id, insumo_id)`.
+Define las recetas de producción en `recetas` y `receta_insumos`, indicando la cerveza a granel objetivo, los insumos con sus cantidades requeridas y cuántos litros rinde cada preparación.
 
-## 3. Contratos REST (`/api/recetas`)
+## Requirements
 
-### `GET /api/recetas`
-- **Query params**: `cervezaId`, `activa`.
-- **200 OK**:
-```json
-[
-  {
-    "id": 1,
-    "nombre": "Receta IPA 100L",
-    "cervezaId": 1,
-    "cervezaNombre": "Murken IPA",
-    "litrosRendimiento": 100.000,
-    "activa": true,
-    "insumos": [
-      { "insumoId": 1, "insumoNombre": "Malta Pale Ale", "unidadMedida": "kg", "cantidad": 22.000 }
-    ]
-  }
-]
-```
+### Requirement: Integridad estructural de recetas e ingredientes
+El sistema MUST garantizar que cada receta pertenezca a una cerveza existente, tenga `litros_rendimiento > 0`, incluya al menos un insumo con `cantidad > 0` y no repita el mismo `insumo_id` dentro de una misma receta.
 
-### `GET /api/recetas/{id}`
-- **200 OK** | **404 Not Found**.
+#### Scenario: Rechazo de receta sin insumos o con insumo repetido
+- **WHEN** se envía `POST /api/recetas` o `PUT /api/recetas/{id}` con lista de insumos vacía o con `insumoId` duplicado
+- **THEN** el sistema responde HTTP `400 Bad Request` sin persistir cambios
 
-### `POST /api/recetas`
-- **Request**: `{ "nombre", "cervezaId", "litrosRendimiento", "insumos": [{ "insumoId", "cantidad" }] }`.
-- **Validaciones**: `insumos` no vacío, sin `insumoId` duplicados, cantidades `> 0`, cerveza e insumos existentes.
-- **201 Created** | **400 Bad Request** | **404 Not Found** | **409 Conflict** (nombre duplicado).
+### Requirement: Contratos REST y consulta interna para producción
+El módulo `recetas` SHALL exponer `/api/recetas` (`GET`, `GET /{id}`, `POST`, `PUT`, `PATCH /estado`) y proveer `RecetaService.obtenerRecetaParaProduccion(recetaId)` para el módulo `produccion`.
 
-### `PUT /api/recetas/{id}`
-- **Request**: mismo payload; reemplaza líneas de `receta_insumos` dentro de `@Transactional`.
-- **200 OK** | **400 / 404 / 409**.
-
-### `PATCH /api/recetas/{id}/estado`
-- **Request**: `{ "activa": false }`.
-- **200 OK** | **404 Not Found**.
-
-## 4. Servicios Internos
-- **Consume**: `CervezaService`, `InsumoService` (validación de existencia).
-- **Expone a otros módulos**: `RecetaService.obtenerRecetaParaProduccion(recetaId)` (solo lectura para `produccion`).
-
-## 5. Frontend (`frontend/src/modules/recetas/`)
-- Ruta: `/recetas`.
-- Listado con detalle de rendimiento e ingredientes, formulario dinámico para agregar/quitar líneas de insumos (evitando duplicados), edición y acceso directo al botón «Preparar» del módulo `produccion`.
+#### Scenario: Consulta de receta con sus insumos detallados
+- **WHEN** se consulta `GET /api/recetas` o `GET /api/recetas/{id}`
+- **THEN** el sistema devuelve HTTP `200 OK` incluyendo `cervezaNombre`, `litrosRendimiento` y la lista `insumos[]`

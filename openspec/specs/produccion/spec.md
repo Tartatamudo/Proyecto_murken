@@ -1,51 +1,21 @@
-# Spec Canónica — Módulo `produccion`
+# Spec Canónica — `produccion`
 
-## 1. Alcance y Propósito
-Ejecuta en un solo clic («Preparar») la fabricación de un lote de receta en cerveza a granel. Valida en bloque todos los insumos requeridos; si falta alguno, aborta sin mover ningún saldo e informa exactamente qué insumos faltan y cuánto falta de cada uno. No crea órdenes de producción ni lotes.
+## Purpose
 
-## 2. Tablas Propias
-- `producciones`: `id`, `receta_id` FK, `cerveza_id` FK, `litros_producidos` (`> 0`), `fecha`, `observacion`, `created_at`.
-- `produccion_insumos`: `id`, `produccion_id` FK, `insumo_id` FK, `cantidad_consumida` (`> 0`) (snapshot inmutable de los insumos descontados).
+Ejecuta en un clic («Preparar») la producción atómica de cerveza a granel desde una receta en `producciones` y `produccion_insumos`, validando en bloque todos los insumos y abortando sin mover stock si falta cualquiera.
 
-## 3. Contratos REST (`/api/producciones`)
+## Requirements
 
-### `GET /api/producciones`
-- **Query params**: `recetaId`, `cervezaId`, `desde`, `hasta`.
-- **200 OK**: historial de producciones con `insumosConsumidos[]`.
+### Requirement: Ejecución atómica de «Preparar» con validación en bloque
+El sistema MUST validar en bloque todos los insumos de la receta en `POST /api/producciones/preparar`; si todos alcanzan, descuenta cada insumo, suma `litrosRendimiento` a la cerveza a granel, registra salidas/entrada en Kardex y evalúa alertas dentro de la misma `@Transactional`.
 
-### `GET /api/producciones/{id}`
-- **200 OK** | **404 Not Found**.
+#### Scenario: Preparación exitosa desde receta
+- **WHEN** el usuario ejecuta `POST /api/producciones/preparar` y todos los insumos tienen saldo suficiente
+- **THEN** el sistema responde HTTP `201 Created`, descuenta insumos, suma los litros de la receta a la cerveza y registra todos los movimientos en Kardex
 
-### `GET /api/producciones/previsualizar/{recetaId}`
-- **200 OK** (solo lectura):
-```json
-{
-  "recetaId": 1,
-  "puedePreparar": false,
-  "faltantes": [
-    {
-      "insumoId": 2,
-      "nombre": "Lúpulo Citra",
-      "unidadMedida": "g",
-      "requerido": 500.000,
-      "disponible": 320.000,
-      "faltante": 180.000
-    }
-  ]
-}
-```
+### Requirement: Aborto total y detalle exacto de faltantes ante stock insuficiente
+Si uno o más insumos de la receta tienen saldo disponible menor al requerido, el sistema MUST abortar sin modificar ningún saldo, sin crear producción ni movimientos en Kardex, devolviendo HTTP `409 Conflict` con la lista completa `faltantes[]`.
 
-### `POST /api/producciones/preparar`
-- **Request**: `{ "recetaId": 1, "observacion": "Cocción de la tarde" }`.
-- **Ejecución atómica (`@Transactional`)**:
-  1. Lee receta activa (`404` si no existe, `409` si está inactiva).
-  2. Bloquea en orden ascendente por `insumo_id` (`FOR UPDATE`) todos los insumos de la receta para evitar deadlocks.
-  3. Verifica uno por uno `disponible >= requerido`. Si falta **uno o más**: no modifica ningún saldo ni inserta registros y responde **`409 Conflict`** (`ProblemDetail` con propiedad `faltantes[]`: `{ insumoId, nombre, unidadMedida, requerido, disponible, faltante }`).
-  4. Si todos alcanzan: descuenta cada insumo, registra `SALIDA` en Kardex por cada insumo (`origen_tipo = PRODUCCION`), suma `litrosRendimiento` a `cervezas.stock_litros`, registra `ENTRADA` en Kardex para la cerveza (`origen_tipo = PRODUCCION`), evalúa alertas de todos los insumos afectados y responde **`201 Created`**.
-
-## 4. Servicios Internos (`@Transactional`)
-- **Consume**: `RecetaService`, `InsumoService`, `CervezaService`, `KardexService`, `AlertaService`.
-
-## 5. Frontend (`frontend/src/modules/produccion/`)
-- Ruta: `/produccion`.
-- Selector/tarjetas de recetas activas con previsualización de disponibilidad y botón principal **«Preparar»**; si retorna `409`, muestra un panel claro con la tabla de insumos faltantes (`requerido`, `disponible`, `faltante`); si retorna `201`, actualiza historial, saldos y alertas.
+#### Scenario: Falta uno o más insumos al presionar «Preparar»
+- **WHEN** al menos un insumo requerido supera su `stock_actual` al invocar `POST /api/producciones/preparar`
+- **THEN** el sistema responde HTTP `409 Conflict` indicando cada insumo faltante (`insumoId`, `nombre`, `unidadMedida`, `requerido`, `disponible`, `faltante`) y los saldos permanecen intactos

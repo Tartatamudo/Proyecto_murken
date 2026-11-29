@@ -1,32 +1,21 @@
-# Spec Canónica — Módulo `dashboard`
+# Spec Canónica — `dashboard`
 
-## 1. Alcance y Propósito
-Pantalla de inicio operativa que consolida en una sola vista: **avisos activos** de stock bajo, **saldos globales** (insumos, cervezas a granel y barriles llenos) y **operaciones recientes** del Kardex.
+## Purpose
 
-## 2. Tablas Propias
-- Ninguna (módulo agregador de solo lectura).
+Consolida en la pantalla principal del ERP los avisos activos de stock mínimo, los saldos globales (insumos, cervezas a granel y barriles llenos) y las operaciones recientes registradas en Kardex.
 
-## 3. Contratos REST (`/api/dashboard`)
+## Requirements
 
-### `GET /api/dashboard`
-- **Query params**: `limiteOperaciones` (default `10`, máx `50`).
-- **200 OK**:
-```json
-{
-  "totalAlertasActivas": 1,
-  "alertasActivas": [],
-  "saldos": {
-    "insumos": [],
-    "cervezas": [],
-    "barriles": []
-  },
-  "operacionesRecientes": []
-}
-```
+### Requirement: Consolidación de avisos, saldos y operaciones recientes
+El módulo `dashboard` SHALL exponer `GET /api/dashboard?limiteOperaciones=` agregando en modo solo lectura los datos provenientes de `AlertaService`, `StockService` y `KardexService`.
 
-## 4. Servicios Internos
-- **Consume** (solo lectura): `AlertaService`, `StockService`, `KardexService`.
+#### Scenario: Consulta del resumen operativo principal
+- **WHEN** el cliente solicita `GET /api/dashboard?limiteOperaciones=10`
+- **THEN** el sistema responde HTTP `200 OK` con `totalAlertasActivas`, `alertasActivas[]`, `saldos` (`insumos`, `cervezas`, `barriles`) y `operacionesRecientes[]`
 
-## 5. Frontend (`frontend/src/modules/dashboard/`)
-- Ruta: `/` (reemplazará el panel inicial temporal cuando se implementen los módulos funcionales, manteniendo en pie el indicador de salud o enlace de estado).
-- Bloques: tarjetas resumen de alertas activas, tabla de saldos globales (insumos críticos, cervezas en litros, barriles llenos) y lista de últimas operaciones del Kardex con accesos directos a los módulos permitidos.
+### Requirement: Presentación operativa en ruta raíz
+La aplicación SHALL mostrar en la ruta `/` (`DashboardView`) los avisos activos destacados, el resumen de saldos globales y las últimas operaciones del Kardex con enlaces directos a los 11 módulos permitidos.
+
+#### Scenario: Visibilidad inmediata de alerta activa en el Dashboard
+- **WHEN** existe al menos una alerta activa al cargar `/`
+- **THEN** el Dashboard destaca el listado de insumos bajo mínimo junto a los saldos globales y movimientos recientes

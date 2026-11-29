@@ -1,52 +1,21 @@
-# Spec Canónica — Módulo `cervezas`
+# Spec Canónica — `cervezas`
 
-## 1. Alcance y Propósito
-Catálogo de cervezas a granel medidas en litros (`stock_litros`). Toda cerveza nace con `stock_litros = 0` (los ingresos ocurren únicamente vía Producción o anulación de Ventas/Embarrilados). No contempla botellas, latas ni otros envases.
+## Purpose
 
-## 2. Tablas Propias
-- `cervezas`: `id`, `nombre` (único), `estilo`, `stock_litros` (`NUMERIC(12,3)`, inicial `0`, `>= 0`), `activo`, `created_at`, `updated_at`.
+Gestiona el catálogo maestro de cervezas a granel medidas en litros y su saldo global único en la tabla `cervezas`, excluyendo botellas, latas u otros formatos de envasado.
 
-## 3. Contratos REST (`/api/cervezas`)
+## Requirements
 
-### `GET /api/cervezas`
-- **Query params**: `activo` (`boolean`, opcional), `q` (`string`, opcional).
-- **200 OK**:
-```json
-[
-  {
-    "id": 1,
-    "nombre": "Murken IPA",
-    "estilo": "American IPA",
-    "stockLitros": 120.000,
-    "activo": true
-  }
-]
-```
+### Requirement: Saldo global a granel e inicialización en cero
+El sistema MUST mantener un único saldo global a granel en litros (`stock_litros`) por cada cerveza, inicializado en `0.000` al momento de su creación y sin permitir valores negativos.
 
-### `GET /api/cervezas/{id}`
-- **200 OK**: detalle | **404 Not Found** (`ProblemDetail`).
+#### Scenario: Cerveza nace con stock cero litros
+- **WHEN** se registra una nueva cerveza válida mediante `POST /api/cervezas`
+- **THEN** la cerveza se persiste con `stock_litros = 0.000` y `activo = true`
 
-### `POST /api/cervezas`
-- **Request**: `{ "nombre": "Murken IPA", "estilo": "American IPA" }` (`estilo` opcional, máx. 80).
-- **201 Created**: nace con `stockLitros = 0` | **400 Bad Request** | **409 Conflict** (nombre duplicado).
+### Requirement: Aislamiento modular y contratos REST de cervezas
+El módulo `cervezas` SHALL exponer su catálogo únicamente por `/api/cervezas` (`GET`, `POST`, `PUT`, `PATCH /estado`) y proveer `CervezaService` para actualizar litros dentro de `@Transactional`.
 
-### `PUT /api/cervezas/{id}`
-- **Request**: `{ "nombre", "estilo" }`.
-- **200 OK**: actualiza nombre/estilo (nunca altera `stockLitros`) | **400 / 404 / 409**.
-
-### `PATCH /api/cervezas/{id}/estado`
-- **Request**: `{ "activo": false }`.
-- **200 OK** | **404 Not Found**.
-
-## 4. Servicios Internos
-- **Consume**: ninguno.
-- **Expone a otros módulos**: `CervezaService`:
-  - Lectura de catálogo y saldos a granel (`recetas`, `stock`).
-  - `aumentarStockLitros(cervezaId, litros)` y `descontarStockLitros(cervezaId, litros)` con bloqueo pesimista (`FOR UPDATE`) para `produccion`, `ventas` y `barriles`.
-
-## 5. Invariantes
-- `stock_litros` representa únicamente cerveza a granel en litros y nunca puede ser negativo.
-
-## 6. Frontend (`frontend/src/modules/cervezas/`)
-- Ruta: `/cervezas`.
-- Vista CRUD con buscador, filtro de activos, creación/edición de nombre y estilo, y saldo actual a granel en litros (solo lectura).
+#### Scenario: Prohibición de editar litros manualmente en CRUD
+- **WHEN** se actualiza una cerveza mediante `PUT /api/cervezas/{id}`
+- **THEN** el sistema actualiza `nombre` y `estilo` manteniendo intacto `stock_litros`
