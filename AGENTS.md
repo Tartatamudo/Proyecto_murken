@@ -4,18 +4,19 @@ Este repositorio contiene la base del **ERP cervecero reducido** desarrollado de
 
 ---
 
-## 1. Alcance Cerrado (Únicos 10 Módulos Permitidos)
+## 1. Alcance Cerrado (Únicos 11 Módulos Permitidos)
 
-1. **Insumos**: nombre, unidad de medida y stock mínimo.
-2. **Cervezas**: catálogo de cervezas a granel.
-3. **Compras**: registrar insumo, cantidad y costo. La compra aumenta el stock.
-4. **Ventas**: registrar cerveza, litros vendidos y precio. La venta descuenta esos litros.
+1. **Insumos**: nombre, unidad de medida cerrada (`kg`, `g`, `L`, `mL`, `unidad`) y stock mínimo. Todo insumo nace con saldo `0`.
+2. **Cervezas**: catálogo de cervezas a granel medidas en litros. Toda cerveza nace con saldo `0`.
+3. **Compras**: registrar insumo, cantidad, costo unitario y costo total. La compra aumenta el stock del insumo. Soporta anulación con reversión de stock y movimiento inverso en Kardex.
+4. **Ventas**: registrar venta de cerveza **a granel** (litros) o en **barriles llenos** (`20 L`, `30 L`, `50 L`), guardando precio unitario y precio total. Descuenta litros a granel o barriles llenos según corresponda. Soporta anulación con devolución de stock y movimiento inverso en Kardex.
 5. **Recetas**: indicar la cerveza, los insumos con sus cantidades y cuántos litros rinde.
 6. **Producción**: un clic en «Preparar» desde la receta descuenta los insumos y suma los litros de cerveza a granel. Si falta algún insumo, indica cuál y cuánto falta sin mover stock.
-7. **Stock**: mostrar cuánto queda de cada insumo y cada cerveza. Hay un solo stock global.
-8. **Kardex / movimientos**: mostrar las entradas y salidas que generan compras, ventas y producción.
-9. **Alertas**: avisar en la aplicación cuando el saldo de un insumo llegue a su mínimo o baje de él. El aviso se quita cuando vuelve a quedar por encima.
-10. **Dashboard**: mostrar los avisos activos, los saldos y las operaciones recientes.
+7. **Barriles**: control de stock global de **barriles llenos** únicamente (`20 L`, `30 L`, `50 L`) y operación atómica de **embarrilado** desde cerveza a granel (descuenta litros a granel y suma barriles llenos; soporta anulación).
+8. **Stock**: mostrar cuánto queda de cada insumo, cada cerveza a granel y cada presentación de barril lleno. Hay un solo stock global.
+9. **Kardex / movimientos**: mostrar las entradas y salidas que generan compras, ventas, producción y embarrilados (incluidas sus anulaciones).
+10. **Alertas**: avisar en la aplicación cuando el saldo de un insumo llegue a su mínimo o baje de él. El aviso se quita cuando vuelve a quedar por encima.
+11. **Dashboard**: mostrar los avisos activos, los saldos globales y las operaciones recientes.
 
 ### Exclusiones Estrictas (PROHIBIDO)
 
@@ -23,40 +24,49 @@ Queda estrictamente prohibido diseñar, sugerir, crear tablas, endpoints, rutas 
 - Locales o sucursales
 - Bodegas o múltiples almacenes
 - Lotes
-- Barriles
-- Envasado / botellas / latas
+- Botellas, latas u otros formatos de envasado
+- Barriles vacíos, serializados, préstamos a clientes o devoluciones de envases
 - Órdenes de producción
-- Cualquier funcionalidad fuera de la lista cerrada de 10 módulos
+- Cualquier funcionalidad fuera de la lista cerrada de 11 módulos
 
 ---
 
-## 2. Invariantes de Dominio Obligatorios
+## 2. Arquitectura Modular y Aislamiento
 
-- **Stock global único**: existe un único saldo por insumo y un único saldo por cerveza a granel.
+- **Monolito modular por vertical**: cada uno de los 11 módulos posee su propia carpeta en `backend/src/main/java/com/murken/erp/<modulo>/`, su carpeta en `frontend/src/modules/<modulo>/`, su especificación canónica en `openspec/specs/<modulo>/spec.md` y un `AGENTS.md` local dentro de su módulo.
+- **Regla de aislamiento**: ningún módulo accede directamente a repositorios ni tablas de otro módulo; la comunicación entre módulos ocurre únicamente mediante las APIs públicas de sus servicios de aplicación dentro de `@Transactional`.
+
+---
+
+## 3. Invariantes de Dominio Obligatorios
+
+- **Stock global único**: existe un único saldo por insumo (`insumos.stock_actual`), un único saldo a granel por cerveza (`cervezas.stock_litros`) y un único saldo por `(cerveza, capacidad_litros)` en barriles llenos (`barriles_stock.cantidad_llenos`). Todo ítem nace en `0`.
 - **Atomicidad de transacciones (`@Transactional`)**:
-  - **Compras**: aumentan el stock del insumo y registran entrada en el Kardex en la misma transacción.
-  - **Ventas**: validan saldo suficiente de cerveza a granel, descuentan litros y registran salida en el Kardex en la misma transacción.
+  - **Compras y anulación**: aumentan/revierten el stock del insumo (validando no quedar negativo al anular) y registran el movimiento en Kardex en la misma transacción.
+  - **Ventas y anulación**: validan saldo suficiente (litros a granel o barriles llenos según `tipo_venta`), descuentan/devuelven saldo y registran el movimiento en Kardex en la misma transacción.
   - **Producción («Preparar»)**: validan todos los insumos de la receta en bloque. Si falta uno o más insumos, abortan sin mover ningún saldo y devuelven el detalle exacto de qué insumos faltan y cuánto falta de cada uno. Si hay saldo suficiente, descuentan insumos, suman litros de cerveza a granel y registran todas las salidas/entradas en el Kardex dentro de la misma transacción.
-- **Alertas por stock mínimo**: toda operación que altere el stock de un insumo debe evaluar la condición `stock <= stockMinimo` (alerta activa) y resolverla automáticamente cuando `stock > stockMinimo`.
+  - **Barriles (Embarrilado y anulación)**: validan litros suficientes a granel al embarrilar (o barriles suficientes al anular), actualizan ambos saldos y registran salida + entrada en Kardex en la misma transacción.
+- **Alertas por stock mínimo**: toda operación que altere el stock o `stockMinimo` de un insumo evalúa `stock_actual <= stock_minimo` (crea alerta `ACTIVA` si no existe) y la marca `RESUELTA` cuando `stock_actual > stock_minimo`.
 
 ---
 
-## 3. Política de Modelos y Agentes
+## 4. Política de Modelos y Agentes
 
 - **Todos los agentes del proyecto usan siempre `Gemini 4 Neon`**.
 - Solo varía el **nivel de razonamiento** (`Low`, `Medium`, `High`, `Extra`) según la complejidad de la tarea:
-  - `spec-architect` (`.agents/agents/spec-architect/agent.md`): **Gemini 4 Neon — High** (subir a **Extra** en módulos críticos como Producción/Kardex).
-  - `backend-dev` (`.agents/agents/backend-dev/agent.md`): **Gemini 4 Neon — Medium** para CRUDs estándar; **High** para lógica transaccional crítica (Producción «Preparar», Kardex, Alertas).
+  - `spec-architect` (`.agents/agents/spec-architect/agent.md`): **Gemini 4 Neon — High** (subir a **Extra** en módulos críticos como Producción/Kardex/Barriles).
+  - `backend-dev` (`.agents/agents/backend-dev/agent.md`): **Gemini 4 Neon — Medium** para CRUDs estándar; **High** para lógica transaccional crítica (Compras, Ventas, Producción «Preparar», Barriles, Kardex, Alertas).
   - `frontend-dev` (`.agents/agents/frontend-dev/agent.md`): **Gemini 4 Neon — Medium** para vistas, stores Pinia y tests; **Low** para ajustes visuales simples.
   - `qa-reviewer` (`.agents/agents/qa-reviewer/agent.md`): **Gemini 4 Neon — High**.
+- Al trabajar en un módulo específico, el agente debe respetar también el `AGENTS.md` local del módulo y su spec en `openspec/specs/<modulo>/spec.md`.
 
 ---
 
-## 4. Flujo de Trabajo con OpenSpec y Verificación
+## 5. Flujo de Trabajo con OpenSpec y Verificación
 
-1. Para cada módulo nuevo: `spec-architect` genera el cambio en `openspec/` (`proposal`, `specs`, `design`, `tasks`).
-2. Tras aprobar la spec, `backend-dev` y `frontend-dev` implementan contra los contratos definidos.
-3. `qa-reviewer` audita cumplimiento de la spec, ausencia de alcance excluido y ejecuta:
+1. Para cada módulo nuevo: `spec-architect` genera/actualiza el cambio en `openspec/` (`proposal`, `specs`, `design`, `tasks`) alineado con `openspec/specs/<modulo>/spec.md`.
+2. Tras aprobar el cambio, `backend-dev` y `frontend-dev` implementan dentro de los límites de ese módulo.
+3. `qa-reviewer` audita cumplimiento de la spec, aislamiento modular, ausencia de alcance excluido y ejecuta:
    - Backend: `cd backend && .\mvnw.cmd test`
    - Frontend: `cd frontend && npm run type-check && npx vitest run && npm run build`
 4. Una vez validado, se archiva el cambio en OpenSpec.

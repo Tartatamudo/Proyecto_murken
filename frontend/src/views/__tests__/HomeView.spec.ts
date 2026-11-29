@@ -29,6 +29,7 @@ describe('HomeView', () => {
 
     expect(wrapper.get('[data-testid="backend-status"]').text()).toBe('UP')
     expect(wrapper.get('[data-testid="database-status"]').text()).toBe('UP')
-    expect(wrapper.text()).toContain('Módulos del alcance (10)')
+    expect(wrapper.text()).toContain('Módulos del alcance (11)')
+    expect(wrapper.text()).toContain('Barriles')
   })
 })

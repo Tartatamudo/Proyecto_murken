@@ -8,16 +8,17 @@ interface PlannedModule {
 }
 
 const plannedModules: PlannedModule[] = [
-  { name: 'Insumos', summary: 'Nombre, unidad de medida y stock mínimo.' },
-  { name: 'Cervezas', summary: 'Catálogo de cervezas a granel.' },
-  { name: 'Compras', summary: 'Registrar insumo, cantidad y costo. Aumenta el stock.' },
-  { name: 'Ventas', summary: 'Registrar cerveza, litros vendidos y precio. Descuenta litros.' },
+  { name: 'Insumos', summary: 'Nombre, unidad de medida cerrada (kg, g, L, mL, unidad) y stock mínimo.' },
+  { name: 'Cervezas', summary: 'Catálogo de cervezas a granel en litros.' },
+  { name: 'Compras', summary: 'Registrar insumo, cantidad, costo unitario y total. Soporta anulación.' },
+  { name: 'Ventas', summary: 'Venta de cerveza a granel (litros) o barriles llenos (20/30/50 L). Soporta anulación.' },
   { name: 'Recetas', summary: 'Cerveza, insumos con cantidades y litros que rinde.' },
   { name: 'Producción', summary: 'Botón «Preparar» atómico desde la receta con validación de faltantes.' },
-  { name: 'Stock', summary: 'Saldo global único de cada insumo y cada cerveza.' },
-  { name: 'Kardex / movimientos', summary: 'Entradas y salidas de compras, ventas y producción.' },
+  { name: 'Barriles', summary: 'Stock de barriles llenos (20/30/50 L) y embarrilado atómico desde granel.' },
+  { name: 'Stock', summary: 'Saldo global único de insumos, cervezas a granel y barriles llenos.' },
+  { name: 'Kardex / movimientos', summary: 'Entradas y salidas de compras, ventas, producción y embarrilados.' },
   { name: 'Alertas', summary: 'Aviso activo cuando un insumo llega o baja de su mínimo.' },
-  { name: 'Dashboard', summary: 'Avisos activos, saldos y operaciones recientes.' },
+  { name: 'Dashboard', summary: 'Avisos activos, saldos globales y operaciones recientes.' },
 ]
 
 const systemStore = useSystemStore()
@@ -86,9 +87,9 @@ onMounted(() => {
 
     <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs">
       <div class="mb-4">
-        <h2 class="text-base font-semibold text-stone-900">Módulos del alcance (10)</h2>
+        <h2 class="text-base font-semibold text-stone-900">Módulos del alcance (11)</h2>
         <p class="text-sm text-stone-500">
-          Se desarrollarán progresivamente mediante OpenSpec sobre esta base.
+          Arquitectura modular guiada mediante OpenSpec sobre esta base.
         </p>
       </div>
 
