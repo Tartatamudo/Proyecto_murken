@@ -1,0 +1,42 @@
+schema: spec-driven
+
+context: |
+  Language: es
+  All artifacts must be written in es.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Proyecto: Murken ERP — ERP cervecero reducido (desde cero).
+  Stack técnico:
+  - Backend: Java 25 (LTS) + Spring Boot 4.2.0 + Maven Wrapper + Spring Data JPA + Flyway + PostgreSQL 17 (H2 en modo PostgreSQL para tests).
+  - Frontend: Vue 3.5 + TypeScript + Vite + Tailwind CSS v4 + Pinia + Vue Router + Vitest.
+
+  Alcance cerrado (ÚNICOS 10 módulos permitidos):
+  1. Insumos: nombre, unidad de medida y stock mínimo.
+  2. Cervezas: catálogo de cervezas a granel.
+  3. Compras: registrar insumo, cantidad y costo. Aumenta el stock.
+  4. Ventas: registrar cerveza, litros vendidos y precio. Descuenta esos litros.
+  5. Recetas: cerveza, insumos con sus cantidades y litros que rinde.
+  6. Producción: un clic en «Preparar» desde la receta descuenta insumos y suma litros de cerveza a granel. Si falta algún insumo, indica cuál y cuánto falta sin mover stock (transacción atómica).
+  7. Stock: saldo actual de cada insumo y cada cerveza. Un solo stock global.
+  8. Kardex / movimientos: entradas y salidas generadas por compras, ventas y producción.
+  9. Alertas: aviso en la aplicación cuando el saldo de un insumo llega a su mínimo o baja de él; se quita al volver a quedar por encima.
+  10. Dashboard: avisos activos, saldos y operaciones recientes.
+
+  Exclusiones estrictas (PROHIBIDO implementar, sugerir o agregar en rutas, menús, tablas o APIs):
+  - Locales / sucursales
+  - Bodegas / almacenes múltiples
+  - Lotes
+  - Barriles
+  - Envasado
+  - Órdenes de producción
+  - Cualquier otra funcionalidad fuera de los 10 módulos anteriores.
+
+rules:
+  proposal:
+    - Confirmar explícitamente que el cambio pertenece a uno de los 10 módulos permitidos y no introduce elementos excluidos.
+  specs:
+    - Definir invariantes transaccionales (stock global único, atomicidad de «Preparar», consistencia Stock ↔ Kardex, ciclo de vida de alertas).
+  design:
+    - Especificar contratos REST, DTOs, migraciones Flyway (V*__*.sql) y vistas/rutas Vue sin rutas ocultas ni menús secundarios fuera del alcance.
+  tasks:
+    - Separar tareas verificables para backend (Flyway, servicios, controladores, JUnit/MockMvc) y frontend (API client, store, vista, Vitest).
