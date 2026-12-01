@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { RefreshCw } from 'lucide-vue-next'
+import { Download, RefreshCw } from 'lucide-vue-next'
 import { debounce } from '@/utils/debounce'
+import { downloadCsv } from '@/utils/csv'
 import { formatCantidad } from '@/utils/formatters'
 import { useStockStore } from '../store'
-import { CAPACIDADES_BARRIL, type CapacidadBarril, type StockBarrilItem } from '../types'
+import {
+  CAPACIDADES_BARRIL,
+  type CapacidadBarril,
+  type StockBarrilItem,
+  type StockInsumoItem,
+} from '../types'
 
 const store = useStockStore()
 
@@ -22,6 +28,65 @@ function getLitrosEquivalentes(item: StockBarrilItem): number {
     return Number(item.litrosEquivalentes)
   }
   return item.capacidadLitros * item.cantidadLlenos
+}
+
+function getStockBarWidth(item: StockInsumoItem): number {
+  if (item.stockMinimo <= 0) {
+    return item.stockActual > 0 ? 100 : 0
+  }
+  return Math.min(100, Math.max(4, Math.round((item.stockActual / (item.stockMinimo * 1.5)) * 100)))
+}
+
+function getStockBarColor(item: StockInsumoItem): string {
+  if (item.enAlerta || item.stockActual <= item.stockMinimo) {
+    return 'bg-red-500'
+  }
+  if (item.stockMinimo > 0 && item.stockActual <= item.stockMinimo * 1.5) {
+    return 'bg-amber-500'
+  }
+  return 'bg-emerald-500'
+}
+
+function handleExportCsv(): void {
+  if (!hasAnyRows.value) {
+    return
+  }
+  const rows: (string | number)[][] = []
+  for (const insumo of store.insumos) {
+    rows.push([
+      'Insumos',
+      insumo.nombre,
+      insumo.unidadMedida,
+      insumo.stockActual,
+      insumo.stockMinimo,
+      `${insumo.activo ? 'Activo' : 'Inactivo'} / ${insumo.enAlerta ? 'Bajo mínimo' : 'Bien'}`,
+    ])
+  }
+  for (const cerveza of store.cervezas) {
+    rows.push([
+      'Cervezas a granel',
+      cerveza.nombre,
+      cerveza.estilo?.trim() || 'Sin estilo',
+      `${cerveza.stockLitros} L`,
+      '',
+      cerveza.activo ? 'Activa' : 'Inactiva',
+    ])
+  }
+  for (const barril of store.barriles) {
+    rows.push([
+      'Barriles llenos',
+      barril.cervezaNombre,
+      `${barril.capacidadLitros} L`,
+      barril.cantidadLlenos,
+      `${getLitrosEquivalentes(barril)} L`,
+      'Disponible',
+    ])
+  }
+  downloadCsv(
+    'murken-inventario.csv',
+    ['Sección', 'Producto / Cerveza', 'Unidad / Detalle', 'Disponible', 'Mínimo / Litros equiv.', 'Estado'],
+    rows,
+  )
 }
 
 function parseCapacidad(): CapacidadBarril | null {
@@ -82,7 +147,18 @@ onUnmounted(() => {
           </p>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="export-stock-csv"
+            :disabled="!hasAnyRows"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3.5 py-1.5 text-sm font-medium text-stone-700 transition hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+            @click="handleExportCsv"
+          >
+            <Download :size="14" :stroke-width="1.75" aria-hidden="true" />
+            <span>Exportar CSV</span>
+          </button>
+
           <button
             type="button"
             data-testid="refresh-stock-btn"
@@ -300,7 +376,7 @@ onUnmounted(() => {
           </span>
         </div>
 
-        <div class="mt-4 overflow-x-auto">
+        <div class="mt-4">
           <div
             v-if="store.insumos.length === 0"
             data-testid="insumos-empty"
@@ -309,51 +385,22 @@ onUnmounted(() => {
             No hay insumos registrados con los filtros actuales.
           </div>
 
-          <table v-else data-testid="insumos-table" class="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr class="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
-                <th class="py-3 pr-4">Nombre</th>
-                <th class="px-3 py-3">Unidad</th>
-                <th class="px-3 py-3 text-right">Disponible</th>
-                <th class="px-3 py-3 text-right">Mínimo</th>
-                <th class="px-3 py-3">Estado</th>
-                <th class="py-3 pl-3">Nivel</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-stone-100">
-              <tr
+          <template v-else>
+            <!-- Mobile cards (B5) -->
+            <div class="space-y-2.5 md:hidden">
+              <div
                 v-for="item in store.insumos"
-                :key="item.id"
-                :data-testid="`insumo-row-${item.id}`"
-                class="hover:bg-stone-50"
+                :key="`insumo-card-${item.id}`"
+                class="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5"
               >
-                <td class="py-3 pr-4 font-medium text-stone-900">
-                  {{ item.nombre }}
-                </td>
-                <td class="px-3 py-3 text-stone-600">
-                  {{ item.unidadMedida }}
-                </td>
-                <td class="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-stone-900">
-                  {{ formatCantidad(item.stockActual) }}
-                </td>
-                <td class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-stone-700">
-                  {{ formatCantidad(item.stockMinimo) }}
-                </td>
-                <td class="px-3 py-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <p class="font-semibold text-stone-900">{{ item.nombre }}</p>
+                    <p class="text-xs text-stone-500">
+                      {{ item.activo ? 'Activo' : 'Inactivo' }} · Unidad: {{ item.unidadMedida }}
+                    </p>
+                  </div>
                   <span
-                    class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
-                    :class="
-                      item.activo
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-stone-200 text-stone-700'
-                    "
-                  >
-                    {{ item.activo ? 'Activo' : 'Inactivo' }}
-                  </span>
-                </td>
-                <td class="py-3 pl-3">
-                  <span
-                    :data-testid="`insumo-alerta-badge-${item.id}`"
                     class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
                     :class="
                       item.enAlerta
@@ -363,10 +410,97 @@ onUnmounted(() => {
                   >
                     {{ item.enAlerta ? 'Bajo mínimo' : 'Bien' }}
                   </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </div>
+                <div class="mt-2.5 flex items-baseline justify-between text-xs">
+                  <span class="font-semibold tabular-nums text-stone-900">
+                    {{ formatCantidad(item.stockActual) }} {{ item.unidadMedida }}
+                  </span>
+                  <span class="tabular-nums text-stone-500">
+                    Mín: {{ formatCantidad(item.stockMinimo) }} {{ item.unidadMedida }}
+                  </span>
+                </div>
+                <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-stone-200">
+                  <div
+                    class="h-full rounded-full transition-all"
+                    :class="getStockBarColor(item)"
+                    :style="{ width: `${getStockBarWidth(item)}%` }"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- Desktop table -->
+            <div class="hidden overflow-x-auto md:block">
+              <table data-testid="insumos-table" class="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr class="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                    <th class="py-3 pr-4">Nombre</th>
+                    <th class="px-3 py-3">Unidad</th>
+                    <th class="px-3 py-3 text-right">Disponible</th>
+                    <th class="px-3 py-3 text-right">Mínimo</th>
+                    <th class="px-3 py-3">Estado</th>
+                    <th class="py-3 pl-3">Nivel</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                  <tr
+                    v-for="item in store.insumos"
+                    :key="item.id"
+                    :data-testid="`insumo-row-${item.id}`"
+                    class="hover:bg-stone-50"
+                  >
+                    <td class="py-3 pr-4 font-medium text-stone-900">
+                      {{ item.nombre }}
+                    </td>
+                    <td class="px-3 py-3 text-stone-600">
+                      {{ item.unidadMedida }}
+                    </td>
+                    <td class="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-stone-900">
+                      {{ formatCantidad(item.stockActual) }}
+                    </td>
+                    <td class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-stone-700">
+                      {{ formatCantidad(item.stockMinimo) }}
+                    </td>
+                    <td class="px-3 py-3">
+                      <span
+                        class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
+                        :class="
+                          item.activo
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-stone-200 text-stone-700'
+                        "
+                      >
+                        {{ item.activo ? 'Activo' : 'Inactivo' }}
+                      </span>
+                    </td>
+                    <td class="py-3 pl-3">
+                      <div class="flex min-w-[140px] items-center gap-2.5">
+                        <div class="h-2 w-20 overflow-hidden rounded-full bg-stone-200">
+                          <div
+                            :data-testid="`insumo-nivel-bar-${item.id}`"
+                            class="h-full rounded-full transition-all"
+                            :class="getStockBarColor(item)"
+                            :style="{ width: `${getStockBarWidth(item)}%` }"
+                          />
+                        </div>
+                        <span
+                          :data-testid="`insumo-alerta-badge-${item.id}`"
+                          class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                          :class="
+                            item.enAlerta
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-emerald-100 text-emerald-800'
+                          "
+                        >
+                          {{ item.enAlerta ? 'Bajo mínimo' : 'Bien' }}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </template>
         </div>
       </section>
 
@@ -389,7 +523,7 @@ onUnmounted(() => {
           </span>
         </div>
 
-        <div class="mt-4 overflow-x-auto">
+        <div class="mt-4">
           <div
             v-if="store.cervezas.length === 0"
             data-testid="cervezas-empty"
@@ -398,46 +532,68 @@ onUnmounted(() => {
             No hay cervezas a granel registradas con los filtros actuales.
           </div>
 
-          <table v-else data-testid="cervezas-table" class="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr class="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
-                <th class="py-3 pr-4">Nombre</th>
-                <th class="px-3 py-3">Estilo</th>
-                <th class="px-3 py-3 text-right">Disponible</th>
-                <th class="py-3 pl-3">Estado</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-stone-100">
-              <tr
+          <template v-else>
+            <div class="space-y-2.5 md:hidden">
+              <div
                 v-for="item in store.cervezas"
-                :key="item.id"
-                :data-testid="`cerveza-row-${item.id}`"
-                class="hover:bg-stone-50"
+                :key="`cerveza-card-${item.id}`"
+                class="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5"
               >
-                <td class="py-3 pr-4 font-medium text-stone-900">
-                  {{ item.nombre }}
-                </td>
-                <td class="px-3 py-3 text-stone-600">
-                  {{ item.estilo?.trim() ? item.estilo : '—' }}
-                </td>
-                <td class="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-stone-900">
+                <div>
+                  <p class="font-semibold text-stone-900">{{ item.nombre }}</p>
+                  <p class="text-xs text-stone-500">
+                    {{ item.estilo?.trim() ? item.estilo : 'Sin estilo' }} · {{ item.activo ? 'Activa' : 'Inactiva' }}
+                  </p>
+                </div>
+                <span class="whitespace-nowrap font-semibold tabular-nums text-stone-900">
                   {{ formatCantidad(item.stockLitros) }} L
-                </td>
-                <td class="py-3 pl-3">
-                  <span
-                    class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
-                    :class="
-                      item.activo
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-stone-200 text-stone-700'
-                    "
+                </span>
+              </div>
+            </div>
+
+            <div class="hidden overflow-x-auto md:block">
+              <table data-testid="cervezas-table" class="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr class="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                    <th class="py-3 pr-4">Nombre</th>
+                    <th class="px-3 py-3">Estilo</th>
+                    <th class="px-3 py-3 text-right">Disponible</th>
+                    <th class="py-3 pl-3">Estado</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                  <tr
+                    v-for="item in store.cervezas"
+                    :key="item.id"
+                    :data-testid="`cerveza-row-${item.id}`"
+                    class="hover:bg-stone-50"
                   >
-                    {{ item.activo ? 'Activa' : 'Inactiva' }}
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                    <td class="py-3 pr-4 font-medium text-stone-900">
+                      {{ item.nombre }}
+                    </td>
+                    <td class="px-3 py-3 text-stone-600">
+                      {{ item.estilo?.trim() ? item.estilo : '—' }}
+                    </td>
+                    <td class="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-stone-900">
+                      {{ formatCantidad(item.stockLitros) }} L
+                    </td>
+                    <td class="py-3 pl-3">
+                      <span
+                        class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
+                        :class="
+                          item.activo
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-stone-200 text-stone-700'
+                        "
+                      >
+                        {{ item.activo ? 'Activa' : 'Inactiva' }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </template>
         </div>
       </section>
 
@@ -460,7 +616,7 @@ onUnmounted(() => {
           </span>
         </div>
 
-        <div class="mt-4 overflow-x-auto">
+        <div class="mt-4">
           <div
             v-if="store.barriles.length === 0"
             data-testid="barriles-empty"
@@ -469,39 +625,64 @@ onUnmounted(() => {
             No hay barriles llenos registrados con los filtros actuales.
           </div>
 
-          <table v-else data-testid="barriles-table" class="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr class="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
-                <th class="py-3 pr-4">Cerveza</th>
-                <th class="px-3 py-3">Tamaño</th>
-                <th class="px-3 py-3 text-right">Barriles llenos</th>
-                <th class="py-3 pl-3 text-right">Total litros</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-stone-100">
-              <tr
+          <template v-else>
+            <div class="space-y-2.5 md:hidden">
+              <div
                 v-for="item in store.barriles"
-                :key="item.id"
-                :data-testid="`barril-row-${item.id}`"
-                class="hover:bg-stone-50"
+                :key="`barril-card-${item.id}`"
+                class="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5"
               >
-                <td class="py-3 pr-4 font-medium text-stone-900">
-                  {{ item.cervezaNombre }}
-                </td>
-                <td class="px-3 py-3">
-                  <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-                    {{ item.capacidadLitros }} L
+                <div>
+                  <p class="font-semibold text-stone-900">{{ item.cervezaNombre }}</p>
+                  <span class="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                    Barril {{ item.capacidadLitros }} L
                   </span>
-                </td>
-                <td class="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-stone-900">
-                  {{ item.cantidadLlenos }}
-                </td>
-                <td class="whitespace-nowrap py-3 pl-3 text-right tabular-nums text-stone-700">
-                  {{ formatCantidad(getLitrosEquivalentes(item)) }} L
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </div>
+                <div class="text-right">
+                  <p class="font-semibold tabular-nums text-stone-900">{{ item.cantidadLlenos }} un.</p>
+                  <p class="text-xs tabular-nums text-stone-500">
+                    {{ formatCantidad(getLitrosEquivalentes(item)) }} L
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="hidden overflow-x-auto md:block">
+              <table data-testid="barriles-table" class="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr class="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                    <th class="py-3 pr-4">Cerveza</th>
+                    <th class="px-3 py-3">Tamaño</th>
+                    <th class="px-3 py-3 text-right">Barriles llenos</th>
+                    <th class="py-3 pl-3 text-right">Total litros</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100">
+                  <tr
+                    v-for="item in store.barriles"
+                    :key="item.id"
+                    :data-testid="`barril-row-${item.id}`"
+                    class="hover:bg-stone-50"
+                  >
+                    <td class="py-3 pr-4 font-medium text-stone-900">
+                      {{ item.cervezaNombre }}
+                    </td>
+                    <td class="px-3 py-3">
+                      <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                        {{ item.capacidadLitros }} L
+                      </span>
+                    </td>
+                    <td class="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-stone-900">
+                      {{ item.cantidadLlenos }}
+                    </td>
+                    <td class="whitespace-nowrap py-3 pl-3 text-right tabular-nums text-stone-700">
+                      {{ formatCantidad(getLitrosEquivalentes(item)) }} L
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </template>
         </div>
       </section>
     </div>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { Download } from 'lucide-vue-next'
 import { useToastStore } from '@/stores/toast'
+import { downloadCsv } from '@/utils/csv'
 import { formatCantidad, formatEstadoOperacion, formatFechaHora, formatMoneda } from '@/utils/formatters'
 import { useVentasStore } from '../store'
 import {
@@ -410,6 +412,69 @@ async function handleAnularSubmit(): Promise<void> {
   }
 }
 
+const pageSize = 20
+const currentPage = ref(1)
+
+const ventasActivas = computed(() => store.items.filter((v) => v.estado === 'ACTIVA'))
+const countActivas = computed(() => ventasActivas.value.length)
+const countAnuladas = computed(() => store.items.length - countActivas.value)
+const totalVendidoMonto = computed(() =>
+  ventasActivas.value.reduce((acc, v) => acc + v.precioTotal, 0),
+)
+const totalLitrosVendidos = computed(() =>
+  ventasActivas.value.reduce((acc, v) => acc + v.litros, 0),
+)
+
+const totalPages = computed(() => Math.max(1, Math.ceil(store.items.length / pageSize)))
+const paginatedItems = computed(() => {
+  const start = (currentPage.value - 1) * pageSize
+  return store.items.slice(start, start + pageSize)
+})
+
+watch(
+  () => store.items,
+  () => {
+    currentPage.value = 1
+  },
+)
+
+function handleExportCsv(): void {
+  if (store.items.length === 0) {
+    return
+  }
+  downloadCsv(
+    'murken-ventas.csv',
+    [
+      'ID',
+      'Fecha',
+      'Cerveza',
+      'Formato',
+      'Litros',
+      'Barriles',
+      'Capacidad barril (L)',
+      'Precio unitario',
+      'Total',
+      'Estado',
+      'Observación',
+      'Motivo anulación',
+    ],
+    store.items.map((v) => [
+      v.id,
+      formatFechaHora(v.fecha),
+      v.cervezaNombre,
+      v.tipoVenta === 'GRANEL' ? 'Por litros' : `Barril ${v.capacidadBarrilLitros} L`,
+      v.litros,
+      v.cantidadBarriles ?? '',
+      v.capacidadBarrilLitros ?? '',
+      v.precioUnitario,
+      v.precioTotal,
+      formatEstadoOperacion(v.estado),
+      v.observacion?.trim() || '',
+      v.motivoAnulacion?.trim() || '',
+    ]),
+  )
+}
+
 onMounted(() => {
   errorScope.value = 'page'
   void Promise.all([store.fetchCatalogos(), store.fetchVentas()])
@@ -418,7 +483,7 @@ onMounted(() => {
 
 <template>
   <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
-    <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs xl:col-span-5">
+    <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs xl:sticky xl:top-20 xl:col-span-4">
       <div class="space-y-3">
         <div>
           <h2 class="text-lg font-semibold text-stone-900">Nueva venta</h2>
@@ -725,7 +790,7 @@ onMounted(() => {
       </form>
     </section>
 
-    <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs xl:col-span-7">
+    <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs xl:col-span-8">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 class="text-lg font-semibold text-stone-900">Historial de ventas</h2>
@@ -733,6 +798,16 @@ onMounted(() => {
             Ventas realizadas y anuladas.
           </p>
         </div>
+        <button
+          type="button"
+          data-testid="export-ventas-csv"
+          :disabled="store.items.length === 0"
+          class="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+          @click="handleExportCsv"
+        >
+          <Download class="h-4 w-4" />
+          Exportar CSV
+        </button>
       </div>
 
       <div
@@ -842,7 +917,30 @@ onMounted(() => {
         {{ store.error }}
       </p>
 
-      <div class="mt-5 overflow-x-auto">
+      <!-- Summary bar (A3) -->
+      <div
+        v-if="store.items.length > 0"
+        data-testid="ventas-summary"
+        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-stone-50/70 px-4 py-2.5 text-xs text-stone-700"
+      >
+        <div class="flex flex-wrap items-center gap-4">
+          <span>
+            Registros:
+            <strong class="tabular-nums text-stone-900">{{ store.items.length }}</strong>
+            <span class="text-stone-500">({{ countActivas }} activas<template v-if="countAnuladas > 0">, {{ countAnuladas }} anuladas</template>)</span>
+          </span>
+          <span>
+            Litros activos:
+            <strong class="tabular-nums text-stone-900">{{ formatCantidad(totalLitrosVendidos) }} L</strong>
+          </span>
+        </div>
+        <div>
+          Total ventas activas:
+          <strong class="text-sm tabular-nums text-stone-900">{{ formatMoneda(totalVendidoMonto) }}</strong>
+        </div>
+      </div>
+
+      <div class="mt-5">
         <div
           v-if="store.loading && store.items.length === 0"
           data-testid="ventas-loading"
@@ -860,71 +958,24 @@ onMounted(() => {
           No se encontraron ventas con los filtros actuales.
         </div>
 
-        <table
-          v-else
-          data-testid="ventas-table"
-          class="w-full border-collapse text-left text-sm transition-opacity"
-          :class="store.loading ? 'opacity-60' : 'opacity-100'"
-        >
-          <thead>
-            <tr class="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
-              <th class="py-3 pr-4">Fecha</th>
-              <th class="px-3 py-3">Cerveza</th>
-              <th class="px-3 py-3">Formato</th>
-              <th class="px-3 py-3 text-right">Detalle</th>
-              <th class="px-3 py-3 text-right">Precio unitario</th>
-              <th class="px-3 py-3 text-right">Total</th>
-              <th class="px-3 py-3">Estado</th>
-              <th class="px-3 py-3">Nota / Motivo</th>
-              <th class="py-3 pl-3 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-stone-100">
-            <tr
-              v-for="venta in store.items"
-              :key="venta.id"
-              :data-testid="`venta-row-${venta.id}`"
-              class="hover:bg-stone-50"
+        <template v-else>
+          <!-- Mobile compact cards (B5) -->
+          <div
+            class="space-y-3 md:hidden"
+            :class="store.loading ? 'opacity-60' : 'opacity-100'"
+          >
+            <div
+              v-for="venta in paginatedItems"
+              :key="`card-${venta.id}`"
+              :data-testid="`venta-card-${venta.id}`"
+              class="rounded-xl border border-stone-200 bg-stone-50/70 p-4"
             >
-              <td class="whitespace-nowrap py-3 pr-4 text-xs text-stone-600">
-                {{ formatFechaHora(venta.fecha) }}
-              </td>
-              <td class="px-3 py-3 font-medium text-stone-900">
-                {{ venta.cervezaNombre }}
-              </td>
-              <td class="whitespace-nowrap px-3 py-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <p class="font-semibold text-stone-900">{{ venta.cervezaNombre }}</p>
+                  <p class="text-xs text-stone-500">{{ formatFechaHora(venta.fecha) }}</p>
+                </div>
                 <span
-                  class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
-                  :class="
-                    venta.tipoVenta === 'GRANEL'
-                      ? 'bg-stone-100 text-stone-800'
-                      : 'bg-amber-100 text-amber-800'
-                  "
-                >
-                  {{
-                    venta.tipoVenta === 'GRANEL'
-                      ? 'Por litros'
-                      : `Barril ${venta.capacidadBarrilLitros} L`
-                  }}
-                </span>
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-stone-900">
-                <template v-if="venta.tipoVenta === 'GRANEL'">
-                  {{ formatCantidad(venta.litros) }} L
-                </template>
-                <template v-else>
-                  {{ venta.cantidadBarriles }} barril(es) · {{ formatCantidad(venta.litros) }} L
-                </template>
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-stone-700">
-                {{ formatMoneda(venta.precioUnitario) }}
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums text-stone-900">
-                {{ formatMoneda(venta.precioTotal) }}
-              </td>
-              <td class="px-3 py-3">
-                <span
-                  :data-testid="`estado-badge-${venta.id}`"
                   class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
                   :class="
                     venta.estado === 'ACTIVA'
@@ -934,34 +985,181 @@ onMounted(() => {
                 >
                   {{ formatEstadoOperacion(venta.estado) }}
                 </span>
-              </td>
-              <td class="px-3 py-3 text-xs text-stone-600">
-                <template v-if="venta.estado === 'ANULADA'">
-                  <p class="font-medium text-red-700">
-                    Anulada: {{ venta.motivoAnulacion || 'Sin motivo' }}
-                  </p>
-                  <p v-if="venta.observacion" class="text-stone-500">
-                    Obs: {{ venta.observacion }}
-                  </p>
-                </template>
-                <template v-else>
-                  {{ venta.observacion?.trim() || '—' }}
-                </template>
-              </td>
-              <td class="py-3 pl-3 text-right">
+              </div>
+
+              <div class="mt-3 grid grid-cols-2 gap-2 text-xs text-stone-600">
+                <div>
+                  <span class="block text-stone-400">Formato</span>
+                  <span class="font-medium text-stone-800">
+                    <template v-if="venta.tipoVenta === 'GRANEL'">
+                      {{ formatCantidad(venta.litros) }} L (a granel)
+                    </template>
+                    <template v-else>
+                      {{ venta.cantidadBarriles }} barril(es) {{ venta.capacidadBarrilLitros }} L · {{ formatCantidad(venta.litros) }} L
+                    </template>
+                  </span>
+                </div>
+                <div class="text-right">
+                  <span class="block text-stone-400">Total</span>
+                  <span class="font-semibold tabular-nums text-stone-900">
+                    {{ formatMoneda(venta.precioTotal) }}
+                  </span>
+                </div>
+              </div>
+
+              <p
+                v-if="venta.estado === 'ANULADA'"
+                class="mt-2 text-xs font-medium text-red-700"
+              >
+                Anulada: {{ venta.motivoAnulacion || 'Sin motivo' }}
+              </p>
+              <p v-else-if="venta.observacion" class="mt-2 text-xs text-stone-500">
+                {{ venta.observacion }}
+              </p>
+
+              <div v-if="venta.estado === 'ACTIVA'" class="mt-3 border-t border-stone-200/80 pt-2 text-right">
                 <button
-                  v-if="venta.estado === 'ACTIVA'"
                   type="button"
-                  :data-testid="`anular-btn-${venta.id}`"
-                  class="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50"
+                  class="rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50"
                   @click="openAnularModal(venta)"
                 >
                   Anular
                 </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Desktop table -->
+          <div class="hidden overflow-x-auto md:block">
+            <table
+              data-testid="ventas-table"
+              class="w-full border-collapse text-left text-sm transition-opacity"
+              :class="store.loading ? 'opacity-60' : 'opacity-100'"
+            >
+              <thead>
+                <tr class="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                  <th class="py-3 pr-4">Fecha</th>
+                  <th class="px-3 py-3">Cerveza</th>
+                  <th class="px-3 py-3">Formato</th>
+                  <th class="px-3 py-3 text-right">Detalle</th>
+                  <th class="px-3 py-3 text-right">Precio unitario</th>
+                  <th class="px-3 py-3 text-right">Total</th>
+                  <th class="px-3 py-3">Estado</th>
+                  <th class="px-3 py-3">Nota / Motivo</th>
+                  <th class="py-3 pl-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-stone-100">
+                <tr
+                  v-for="venta in paginatedItems"
+                  :key="venta.id"
+                  :data-testid="`venta-row-${venta.id}`"
+                  class="hover:bg-stone-50"
+                >
+                  <td class="whitespace-nowrap py-3 pr-4 text-xs text-stone-600">
+                    {{ formatFechaHora(venta.fecha) }}
+                  </td>
+                  <td class="px-3 py-3 font-medium text-stone-900">
+                    {{ venta.cervezaNombre }}
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-3">
+                    <span
+                      class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
+                      :class="
+                        venta.tipoVenta === 'GRANEL'
+                          ? 'bg-stone-100 text-stone-800'
+                          : 'bg-amber-100 text-amber-800'
+                      "
+                    >
+                      {{
+                        venta.tipoVenta === 'GRANEL'
+                          ? 'Por litros'
+                          : `Barril ${venta.capacidadBarrilLitros} L`
+                      }}
+                    </span>
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-stone-900">
+                    <template v-if="venta.tipoVenta === 'GRANEL'">
+                      {{ formatCantidad(venta.litros) }} L
+                    </template>
+                    <template v-else>
+                      {{ venta.cantidadBarriles }} barril(es) · {{ formatCantidad(venta.litros) }} L
+                    </template>
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-stone-700">
+                    {{ formatMoneda(venta.precioUnitario) }}
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums text-stone-900">
+                    {{ formatMoneda(venta.precioTotal) }}
+                  </td>
+                  <td class="px-3 py-3">
+                    <span
+                      :data-testid="`estado-badge-${venta.id}`"
+                      class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
+                      :class="
+                        venta.estado === 'ACTIVA'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-red-100 text-red-800'
+                      "
+                    >
+                      {{ formatEstadoOperacion(venta.estado) }}
+                    </span>
+                  </td>
+                  <td class="px-3 py-3 text-xs text-stone-600">
+                    <template v-if="venta.estado === 'ANULADA'">
+                      <p class="font-medium text-red-700">
+                        Anulada: {{ venta.motivoAnulacion || 'Sin motivo' }}
+                      </p>
+                      <p v-if="venta.observacion" class="text-stone-500">
+                        Obs: {{ venta.observacion }}
+                      </p>
+                    </template>
+                    <template v-else>
+                      {{ venta.observacion?.trim() || '—' }}
+                    </template>
+                  </td>
+                  <td class="py-3 pl-3 text-right">
+                    <button
+                      v-if="venta.estado === 'ACTIVA'"
+                      type="button"
+                      :data-testid="`anular-btn-${venta.id}`"
+                      class="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50"
+                      @click="openAnularModal(venta)"
+                    >
+                      Anular
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div
+            v-if="totalPages > 1"
+            data-testid="ventas-pagination"
+            class="mt-4 flex items-center justify-between border-t border-stone-200 pt-3 text-xs text-stone-600"
+          >
+            <span>Página {{ currentPage }} de {{ totalPages }}</span>
+            <div class="flex gap-2">
+              <button
+                type="button"
+                :disabled="currentPage <= 1"
+                class="rounded-lg border border-stone-300 bg-white px-3 py-1 font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                @click="currentPage--"
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                :disabled="currentPage >= totalPages"
+                class="rounded-lg border border-stone-300 bg-white px-3 py-1 font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                @click="currentPage++"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
+        </template>
       </div>
     </section>
 

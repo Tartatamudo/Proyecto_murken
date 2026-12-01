@@ -13,6 +13,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,18 +34,33 @@ public class CompraController {
     }
 
     @GetMapping
-    public List<CompraResponse> listar(
+    public ResponseEntity<List<CompraResponse>> listar(
             @RequestParam(required = false) Long insumoId,
             @RequestParam(required = false) EstadoCompra estado,
             @RequestParam(required = false) String desde,
-            @RequestParam(required = false) String hasta
+            @RequestParam(required = false) String hasta,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
     ) {
-        return compraService.listar(
+        OffsetDateTime desdeParsed = parsearFecha(desde, false);
+        OffsetDateTime hastaParsed = parsearFecha(hasta, true);
+        if (page != null || size != null) {
+            int p = page != null ? page : 0;
+            int s = size != null ? size : 20;
+            Page<CompraResponse> result = compraService.listarPaginado(
+                    insumoId, estado, desdeParsed, hastaParsed, p, s
+            );
+            return ResponseEntity.ok()
+                    .header("X-Total-Count", String.valueOf(result.getTotalElements()))
+                    .header("X-Total-Pages", String.valueOf(result.getTotalPages()))
+                    .body(result.getContent());
+        }
+        return ResponseEntity.ok(compraService.listar(
                 insumoId,
                 estado,
-                parsearFecha(desde, false),
-                parsearFecha(hasta, true)
-        );
+                desdeParsed,
+                hastaParsed
+        ));
     }
 
     @GetMapping("/{id}")

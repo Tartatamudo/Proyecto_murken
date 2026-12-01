@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -98,6 +100,58 @@ public class CompraService {
                     return CompraResponse.from(compra, insumoNombre, unidadMedida, null);
                 })
                 .toList();
+    }
+
+    public Page<CompraResponse> listarPaginado(
+            Long insumoId,
+            EstadoCompra estado,
+            OffsetDateTime desde,
+            OffsetDateTime hasta,
+            int page,
+            int size
+    ) {
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
+        }
+        if (page < 0) {
+            throw new IllegalArgumentException("El parámetro 'page' debe ser mayor o igual a 0");
+        }
+        if (size < 1 || size > 100) {
+            throw new IllegalArgumentException("El parámetro 'size' debe estar entre 1 y 100");
+        }
+
+        Specification<Compra> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (insumoId != null) {
+                predicates.add(cb.equal(root.get("insumoId"), insumoId));
+            }
+            if (estado != null) {
+                predicates.add(cb.equal(root.get("estado"), estado));
+            }
+            if (desde != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("fecha"), desde));
+            }
+            if (hasta != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("fecha"), hasta));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+
+        Sort orden = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
+        Page<Compra> pagina = compraRepository.findAll(spec, PageRequest.of(page, size, orden));
+        if (pagina.isEmpty()) {
+            return pagina.map(c -> null);
+        }
+
+        Map<Long, InsumoResponse> insumosPorId = insumoService.listar(null, null).stream()
+                .collect(Collectors.toMap(InsumoResponse::id, Function.identity()));
+
+        return pagina.map(compra -> {
+            InsumoResponse insumo = insumosPorId.get(compra.getInsumoId());
+            String insumoNombre = insumo != null ? insumo.nombre() : null;
+            String unidadMedida = insumo != null ? insumo.unidadMedida().getCodigo() : null;
+            return CompraResponse.from(compra, insumoNombre, unidadMedida, null);
+        });
     }
 
     public CompraResponse obtenerPorId(Long id) {

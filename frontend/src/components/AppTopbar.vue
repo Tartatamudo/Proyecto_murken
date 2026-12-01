@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { Bell, Menu } from 'lucide-vue-next'
+import { Bell, LogOut, Menu } from 'lucide-vue-next'
 import { useAlertasStore } from '@/modules/alertas/store'
+import { useAuthStore } from '@/stores/auth'
 
 defineProps<{
   sidebarCollapsed: boolean
@@ -15,6 +16,7 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const alertasStore = useAlertasStore()
+const authStore = useAuthStore()
 
 const FALLBACK_TITLES: Record<string, string> = {
   '/': 'Inicio',
@@ -37,10 +39,14 @@ const activeTitle = computed(() => {
   }
   return FALLBACK_TITLES[route.path] ?? 'Inicio'
 })
+
+async function handleLogout(): Promise<void> {
+  await authStore.logout()
+}
 </script>
 
 <template>
-  <header class="sticky top-0 z-30 h-14 border-b border-stone-200 bg-white">
+  <header class="sticky top-0 z-30 h-14 border-b border-stone-200 bg-white/95 backdrop-blur-sm">
     <div class="flex h-full items-center justify-between gap-3 px-4 sm:px-6">
       <div class="flex min-w-0 items-center gap-3">
         <button
@@ -57,12 +63,12 @@ const activeTitle = computed(() => {
 
         <RouterLink to="/" class="flex shrink-0 items-center gap-2.5">
           <span
-            class="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-600 text-sm font-bold text-white"
+            class="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0F1C26] text-sm font-extrabold text-amber-400"
           >
             M
           </span>
-          <span class="hidden text-sm font-semibold tracking-tight text-stone-900 sm:inline">
-            Murken
+          <span class="hidden text-sm font-extrabold uppercase tracking-tight text-[#0F1C26] sm:inline">
+            Murken<span class="text-amber-500">.</span>
           </span>
         </RouterLink>
 
@@ -96,6 +102,18 @@ const activeTitle = computed(() => {
             {{ alertasStore.totalActivas }}
           </span>
         </RouterLink>
+
+        <button
+          v-if="authStore.authEnabled && authStore.authenticated"
+          type="button"
+          data-testid="logout-btn"
+          title="Cerrar sesión"
+          class="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-100"
+          @click="handleLogout"
+        >
+          <LogOut :size="14" :stroke-width="1.75" aria-hidden="true" />
+          <span class="hidden sm:inline">Salir</span>
+        </button>
       </div>
     </div>
   </header>

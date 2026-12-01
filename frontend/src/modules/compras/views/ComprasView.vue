@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { Download } from 'lucide-vue-next'
 import { useToastStore } from '@/stores/toast'
+import { downloadCsv } from '@/utils/csv'
 import { formatCantidad, formatEstadoOperacion, formatFechaHora, formatMoneda } from '@/utils/formatters'
 import { useComprasStore } from '../store'
 import {
@@ -60,12 +62,64 @@ function parseRouteInsumoId(): number | null {
 
 function applyRouteInsumoPreselection(): void {
   const insumoId = parseRouteInsumoId()
-  if (insumoId === null) {
-    return
-  }
-  if (store.insumosActivos.some((insumo) => insumo.id === insumoId)) {
+  if (insumoId !== null && store.insumosActivos.some((insumo) => insumo.id === insumoId)) {
     formInsumoId.value = String(insumoId)
   }
+
+  const rawCantidad = Array.isArray(route.query.cantidad)
+    ? route.query.cantidad[0]
+    : route.query.cantidad
+  if (rawCantidad) {
+    const parsedCantidad = Number(rawCantidad)
+    if (Number.isFinite(parsedCantidad) && parsedCantidad > 0) {
+      formCantidad.value = String(parsedCantidad)
+    }
+  }
+}
+
+const pageSize = 20
+const currentPage = ref(1)
+
+const comprasActivas = computed(() => store.items.filter((c) => c.estado === 'ACTIVA'))
+const countActivas = computed(() => comprasActivas.value.length)
+const countAnuladas = computed(() => store.items.length - countActivas.value)
+const totalActivasMonto = computed(() =>
+  comprasActivas.value.reduce((acc, c) => acc + c.costoTotal, 0),
+)
+
+const totalPages = computed(() => Math.max(1, Math.ceil(store.items.length / pageSize)))
+const paginatedItems = computed(() => {
+  const start = (currentPage.value - 1) * pageSize
+  return store.items.slice(start, start + pageSize)
+})
+
+watch(
+  () => store.items,
+  () => {
+    currentPage.value = 1
+  },
+)
+
+function handleExportCsv(): void {
+  if (store.items.length === 0) {
+    return
+  }
+  downloadCsv(
+    'murken-compras.csv',
+    ['ID', 'Fecha', 'Insumo', 'Cantidad', 'Unidad', 'Costo unitario', 'Costo total', 'Estado', 'Observación', 'Motivo anulación'],
+    store.items.map((c) => [
+      c.id,
+      formatFechaHora(c.fecha),
+      c.insumoNombre,
+      c.cantidad,
+      c.unidadMedida,
+      c.costoUnitario,
+      c.costoTotal,
+      formatEstadoOperacion(c.estado),
+      c.observacion?.trim() || '',
+      c.motivoAnulacion?.trim() || '',
+    ]),
+  )
 }
 
 function getCreateFieldError(field: string): string | undefined {
@@ -281,7 +335,7 @@ async function handleAnularSubmit(): Promise<void> {
 }
 
 watch(
-  () => route.query.insumoId,
+  () => [route.query.insumoId, route.query.cantidad],
   () => {
     applyRouteInsumoPreselection()
   },
@@ -296,7 +350,7 @@ onMounted(async () => {
 
 <template>
   <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
-    <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs xl:col-span-5">
+    <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs xl:sticky xl:top-20 xl:col-span-4">
       <div>
         <h2 class="text-lg font-semibold text-stone-900">Nueva compra</h2>
         <p class="text-sm text-stone-500">
@@ -458,7 +512,7 @@ onMounted(async () => {
       </form>
     </section>
 
-    <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs xl:col-span-7">
+    <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs xl:col-span-8">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 class="text-lg font-semibold text-stone-900">Historial de compras</h2>
@@ -466,6 +520,16 @@ onMounted(async () => {
             Compras realizadas y anuladas.
           </p>
         </div>
+        <button
+          type="button"
+          data-testid="export-compras-csv"
+          :disabled="store.items.length === 0"
+          class="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+          @click="handleExportCsv"
+        >
+          <Download class="h-4 w-4" />
+          Exportar CSV
+        </button>
       </div>
 
       <div
@@ -560,7 +624,26 @@ onMounted(async () => {
         {{ store.error }}
       </p>
 
-      <div class="mt-5 overflow-x-auto">
+      <!-- Summary bar (A3) -->
+      <div
+        v-if="store.items.length > 0"
+        data-testid="compras-summary"
+        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-stone-50/70 px-4 py-2.5 text-xs text-stone-700"
+      >
+        <div class="flex flex-wrap items-center gap-4">
+          <span>
+            Registros:
+            <strong class="tabular-nums text-stone-900">{{ store.items.length }}</strong>
+            <span class="text-stone-500">({{ countActivas }} activas<template v-if="countAnuladas > 0">, {{ countAnuladas }} anuladas</template>)</span>
+          </span>
+        </div>
+        <div>
+          Total compras activas:
+          <strong class="text-sm tabular-nums text-stone-900">{{ formatMoneda(totalActivasMonto) }}</strong>
+        </div>
+      </div>
+
+      <div class="mt-5">
         <div
           v-if="store.loading && store.items.length === 0"
           data-testid="compras-loading"
@@ -578,49 +661,24 @@ onMounted(async () => {
           No se encontraron compras con los filtros actuales.
         </div>
 
-        <table
-          v-else
-          data-testid="compras-table"
-          class="w-full border-collapse text-left text-sm transition-opacity"
-          :class="store.loading ? 'opacity-60' : 'opacity-100'"
-        >
-          <thead>
-            <tr class="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
-              <th class="py-3 pr-4">Fecha</th>
-              <th class="px-3 py-3">Insumo</th>
-              <th class="px-3 py-3 text-right">Cantidad</th>
-              <th class="px-3 py-3 text-right">Costo unitario</th>
-              <th class="px-3 py-3 text-right">Costo total</th>
-              <th class="px-3 py-3">Estado</th>
-              <th class="px-3 py-3">Nota / Motivo</th>
-              <th class="py-3 pl-3 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-stone-100">
-            <tr
-              v-for="compra in store.items"
-              :key="compra.id"
-              :data-testid="`compra-row-${compra.id}`"
-              class="hover:bg-stone-50"
+        <template v-else>
+          <!-- Mobile compact cards (B5) -->
+          <div
+            class="space-y-3 md:hidden"
+            :class="store.loading ? 'opacity-60' : 'opacity-100'"
+          >
+            <div
+              v-for="compra in paginatedItems"
+              :key="`card-${compra.id}`"
+              :data-testid="`compra-card-${compra.id}`"
+              class="rounded-xl border border-stone-200 bg-stone-50/70 p-4"
             >
-              <td class="whitespace-nowrap py-3 pr-4 text-xs text-stone-600">
-                {{ formatFechaHora(compra.fecha) }}
-              </td>
-              <td class="px-3 py-3 font-medium text-stone-900">
-                {{ compra.insumoNombre }}
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-stone-900">
-                {{ formatCantidad(compra.cantidad) }} {{ compra.unidadMedida }}
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-stone-700">
-                {{ formatMoneda(compra.costoUnitario) }}
-              </td>
-              <td class="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums text-stone-900">
-                {{ formatMoneda(compra.costoTotal) }}
-              </td>
-              <td class="px-3 py-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <p class="font-semibold text-stone-900">{{ compra.insumoNombre }}</p>
+                  <p class="text-xs text-stone-500">{{ formatFechaHora(compra.fecha) }}</p>
+                </div>
                 <span
-                  :data-testid="`estado-badge-${compra.id}`"
                   class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
                   :class="
                     compra.estado === 'ACTIVA'
@@ -630,34 +688,154 @@ onMounted(async () => {
                 >
                   {{ formatEstadoOperacion(compra.estado) }}
                 </span>
-              </td>
-              <td class="px-3 py-3 text-xs text-stone-600">
-                <template v-if="compra.estado === 'ANULADA'">
-                  <p class="font-medium text-red-700">
-                    Anulada: {{ compra.motivoAnulacion || 'Sin motivo' }}
-                  </p>
-                  <p v-if="compra.observacion" class="text-stone-500">
-                    Obs: {{ compra.observacion }}
-                  </p>
-                </template>
-                <template v-else>
-                  {{ compra.observacion?.trim() || '—' }}
-                </template>
-              </td>
-              <td class="py-3 pl-3 text-right">
+              </div>
+
+              <div class="mt-3 grid grid-cols-2 gap-2 text-xs text-stone-600">
+                <div>
+                  <span class="block text-stone-400">Cantidad</span>
+                  <span class="font-semibold tabular-nums text-stone-900">
+                    {{ formatCantidad(compra.cantidad) }} {{ compra.unidadMedida }}
+                  </span>
+                </div>
+                <div class="text-right">
+                  <span class="block text-stone-400">Costo total</span>
+                  <span class="font-semibold tabular-nums text-stone-900">
+                    {{ formatMoneda(compra.costoTotal) }}
+                  </span>
+                </div>
+              </div>
+
+              <p
+                v-if="compra.estado === 'ANULADA'"
+                class="mt-2 text-xs font-medium text-red-700"
+              >
+                Anulada: {{ compra.motivoAnulacion || 'Sin motivo' }}
+              </p>
+              <p v-else-if="compra.observacion" class="mt-2 text-xs text-stone-500">
+                {{ compra.observacion }}
+              </p>
+
+              <div v-if="compra.estado === 'ACTIVA'" class="mt-3 border-t border-stone-200/80 pt-2 text-right">
                 <button
-                  v-if="compra.estado === 'ACTIVA'"
                   type="button"
-                  :data-testid="`anular-btn-${compra.id}`"
-                  class="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50"
+                  class="rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50"
                   @click="openAnularModal(compra)"
                 >
                   Anular
                 </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Desktop table -->
+          <div class="hidden overflow-x-auto md:block">
+            <table
+              data-testid="compras-table"
+              class="w-full border-collapse text-left text-sm transition-opacity"
+              :class="store.loading ? 'opacity-60' : 'opacity-100'"
+            >
+              <thead>
+                <tr class="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                  <th class="py-3 pr-4">Fecha</th>
+                  <th class="px-3 py-3">Insumo</th>
+                  <th class="px-3 py-3 text-right">Cantidad</th>
+                  <th class="px-3 py-3 text-right">Costo unitario</th>
+                  <th class="px-3 py-3 text-right">Costo total</th>
+                  <th class="px-3 py-3">Estado</th>
+                  <th class="px-3 py-3">Nota / Motivo</th>
+                  <th class="py-3 pl-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-stone-100">
+                <tr
+                  v-for="compra in paginatedItems"
+                  :key="compra.id"
+                  :data-testid="`compra-row-${compra.id}`"
+                  class="hover:bg-stone-50"
+                >
+                  <td class="whitespace-nowrap py-3 pr-4 text-xs text-stone-600">
+                    {{ formatFechaHora(compra.fecha) }}
+                  </td>
+                  <td class="px-3 py-3 font-medium text-stone-900">
+                    {{ compra.insumoNombre }}
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-stone-900">
+                    {{ formatCantidad(compra.cantidad) }} {{ compra.unidadMedida }}
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-stone-700">
+                    {{ formatMoneda(compra.costoUnitario) }}
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums text-stone-900">
+                    {{ formatMoneda(compra.costoTotal) }}
+                  </td>
+                  <td class="px-3 py-3">
+                    <span
+                      :data-testid="`estado-badge-${compra.id}`"
+                      class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium"
+                      :class="
+                        compra.estado === 'ACTIVA'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-red-100 text-red-800'
+                      "
+                    >
+                      {{ formatEstadoOperacion(compra.estado) }}
+                    </span>
+                  </td>
+                  <td class="px-3 py-3 text-xs text-stone-600">
+                    <template v-if="compra.estado === 'ANULADA'">
+                      <p class="font-medium text-red-700">
+                        Anulada: {{ compra.motivoAnulacion || 'Sin motivo' }}
+                      </p>
+                      <p v-if="compra.observacion" class="text-stone-500">
+                        Obs: {{ compra.observacion }}
+                      </p>
+                    </template>
+                    <template v-else>
+                      {{ compra.observacion?.trim() || '—' }}
+                    </template>
+                  </td>
+                  <td class="py-3 pl-3 text-right">
+                    <button
+                      v-if="compra.estado === 'ACTIVA'"
+                      type="button"
+                      :data-testid="`anular-btn-${compra.id}`"
+                      class="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50"
+                      @click="openAnularModal(compra)"
+                    >
+                      Anular
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div
+            v-if="totalPages > 1"
+            data-testid="compras-pagination"
+            class="mt-4 flex items-center justify-between border-t border-stone-200 pt-3 text-xs text-stone-600"
+          >
+            <span>Página {{ currentPage }} de {{ totalPages }}</span>
+            <div class="flex gap-2">
+              <button
+                type="button"
+                :disabled="currentPage <= 1"
+                class="rounded-lg border border-stone-300 bg-white px-3 py-1 font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                @click="currentPage--"
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                :disabled="currentPage >= totalPages"
+                class="rounded-lg border border-stone-300 bg-white px-3 py-1 font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                @click="currentPage++"
+              >
+                Siguiente
+              </button>
+            </div>
+          </div>
+        </template>
       </div>
     </section>
 

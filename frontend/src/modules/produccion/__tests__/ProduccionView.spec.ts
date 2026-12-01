@@ -113,6 +113,7 @@ async function mountView(initialPath = '/produccion') {
     routes: [
       { path: '/produccion', name: 'produccion', component: ProduccionView },
       { path: '/recetas', name: 'recetas', component: { template: '<div />' } },
+      { path: '/compras', name: 'compras', component: { template: '<div />' } },
     ],
   })
   await router.push(initialPath)
@@ -192,6 +193,12 @@ describe('ProduccionView', () => {
 
     await wrapper.get('[data-testid="input-observacion"]').setValue('Cocción turno tarde')
     await wrapper.get('[data-testid="preparar-btn"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="confirmar-preparar-modal"]').exists()).toBe(true)
+    expect(prepararSpy).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="confirmar-preparar-btn"]').trigger('click')
     await flushPromises()
 
     expect(prepararSpy).toHaveBeenCalledWith({
@@ -303,6 +310,8 @@ describe('ProduccionView', () => {
 
     await prepararBtn.trigger('submit')
     await flushPromises()
+    await wrapper.get('[data-testid="confirmar-preparar-btn"]').trigger('click')
+    await flushPromises()
 
     expect(prepararSpy).toHaveBeenCalledWith({ recetaId: 3, observacion: null })
 
@@ -315,6 +324,9 @@ describe('ProduccionView', () => {
     expect(row10.text()).toContain('35 kg')
     expect(row10.text()).toContain('20 kg')
     expect(row10.text()).toContain('15 kg')
+    expect(row10.get('[data-testid="faltante-comprar-btn-10"]').attributes('href')).toBe(
+      '/compras?insumoId=10&cantidad=15',
+    )
 
     const row12 = tablaFaltantes.get('[data-testid="faltante-row-12"]')
     expect(row12.text()).toContain('Lúpulo Citra')
@@ -355,5 +367,28 @@ describe('ProduccionView', () => {
     await wrapper.get('[data-testid="clear-filters-btn"]').trigger('click')
     await flushPromises()
     expect(listSpy).toHaveBeenLastCalledWith({})
+  })
+
+  it('opens confirmation modal and does not call prepararProduccion if cancelled', async () => {
+    const receta = makeRecetaActiva({ id: 3 })
+    const preview = makePrevisualizacion({ recetaId: 3 })
+
+    vi.spyOn(produccionApi, 'listRecetasActivas').mockResolvedValue([receta])
+    vi.spyOn(produccionApi, 'listProducciones').mockResolvedValue([])
+    vi.spyOn(produccionApi, 'previsualizarProduccion').mockResolvedValue(preview)
+    const prepararSpy = vi.spyOn(produccionApi, 'prepararProduccion')
+
+    const { wrapper } = await mountView('/produccion?recetaId=3')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="preparar-btn"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="confirmar-preparar-modal"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="cancelar-preparar-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="confirmar-preparar-modal"]').exists()).toBe(false)
+    expect(prepararSpy).not.toHaveBeenCalled()
   })
 })

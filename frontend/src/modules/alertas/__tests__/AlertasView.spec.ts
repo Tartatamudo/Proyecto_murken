@@ -28,9 +28,19 @@ function makeAlerta(overrides: Partial<AlertaStock> = {}): AlertaStock {
 }
 
 function mountView() {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'home', component: { template: '<div />' } },
+      { path: '/alertas', name: 'alertas', component: AlertasView },
+      { path: '/compras', name: 'compras', component: { template: '<div />' } },
+    ],
+  })
   return mount(AlertasView, {
     global: {
-      plugins: [createPinia()],
+      plugins: [pinia, router],
     },
   })
 }
@@ -96,6 +106,10 @@ describe('AlertasView', () => {
     expect(wrapper.get('[data-testid="estado-badge-2"]').text()).toBe('Resuelta')
     expect(wrapper.get('[data-testid="estado-badge-2"]').classes()).toContain('bg-emerald-100')
     expect(wrapper.get('[data-testid="alerta-row-2"]').text()).not.toContain('—')
+    expect(wrapper.get('[data-testid="alerta-comprar-btn-1"]').attributes('href')).toBe(
+      '/compras?insumoId=10',
+    )
+    expect(wrapper.find('[data-testid="alerta-comprar-btn-2"]').exists()).toBe(false)
 
     const textLower = wrapper.text().toLowerCase()
     expect(wrapper.find('form').exists()).toBe(false)
@@ -174,6 +188,7 @@ describe('AlertasView', () => {
         { path: '/cervezas', name: 'cervezas', component: { template: '<div />' } },
         { path: '/kardex', name: 'kardex', component: { template: '<div />' } },
         { path: '/alertas', name: 'alertas', component: AlertasView },
+        { path: '/compras', name: 'compras', component: { template: '<div />' } },
       ],
     })
     await router.push('/')

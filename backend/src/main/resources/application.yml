@@ -5,7 +5,7 @@ spring:
   application:
     name: murken-erp-backend
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/murken_erp}
+    url: ${DB_URL:jdbc:postgresql://127.0.0.1:5433/murken_erp}
     username: ${DB_USER:murken}
     password: ${DB_PASSWORD:murken_dev}
   jpa:
@@ -20,3 +20,9 @@ management:
     web:
       exposure:
         include: health,info
+
+murken:
+  auth:
+    enabled: ${MURKEN_AUTH_ENABLED:true}
+    username: ${MURKEN_AUTH_USER:admin}
+    password: ${MURKEN_AUTH_PASSWORD:murken2026}

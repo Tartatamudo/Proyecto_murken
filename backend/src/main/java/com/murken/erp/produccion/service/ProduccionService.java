@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -121,6 +123,63 @@ public class ProduccionService {
                 .toList();
     }
 
+    public Page<ProduccionResponse> listarPaginado(
+            Long recetaId,
+            Long cervezaId,
+            OffsetDateTime desde,
+            OffsetDateTime hasta,
+            int page,
+            int size
+    ) {
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
+        }
+        if (page < 0) {
+            throw new IllegalArgumentException("El parámetro 'page' debe ser mayor o igual a 0");
+        }
+        if (size < 1 || size > 100) {
+            throw new IllegalArgumentException("El parámetro 'size' debe estar entre 1 y 100");
+        }
+
+        Specification<Produccion> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (recetaId != null) {
+                predicates.add(cb.equal(root.get("recetaId"), recetaId));
+            }
+            if (cervezaId != null) {
+                predicates.add(cb.equal(root.get("cervezaId"), cervezaId));
+            }
+            if (desde != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("fecha"), desde));
+            }
+            if (hasta != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("fecha"), hasta));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+
+        Sort orden = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
+        Page<Produccion> pagina = produccionRepository.findAll(spec, PageRequest.of(page, size, orden));
+        if (pagina.isEmpty()) {
+            return pagina.map(p -> null);
+        }
+
+        Map<Long, String> recetasPorId = recetaService.listar(null, null, null).stream()
+                .collect(Collectors.toMap(RecetaResponse::id, RecetaResponse::nombre));
+        Map<Long, String> cervezasPorId = cervezaService.listar(null, null).stream()
+                .collect(Collectors.toMap(CervezaResponse::id, CervezaResponse::nombre));
+        Map<Long, InsumoResponse> insumosPorId = insumoService.listar(null, null).stream()
+                .collect(Collectors.toMap(InsumoResponse::id, Function.identity()));
+
+        return pagina.map(produccion -> ProduccionResponse.from(
+                produccion,
+                recetasPorId.get(produccion.getRecetaId()),
+                cervezasPorId.get(produccion.getCervezaId()),
+                null,
+                insumosPorId
+        ));
+    }
+
     public ProduccionResponse obtenerPorId(Long id) {
         Produccion produccion = produccionRepository.findWithInsumosById(id)
                 .orElseThrow(() -> new ProduccionNotFoundException(id));
@@ -140,11 +199,17 @@ public class ProduccionService {
         RecetaProduccionDto receta = recetaService.obtenerRecetaParaProduccion(recetaId);
         List<RecetaInsumoProduccionDto> ingredientesOrdenados = ordenarIngredientes(receta.insumos());
 
+        Map<Long, InsumoResponse> insumosPorId = insumoService.listar(null, null).stream()
+                .collect(Collectors.toMap(InsumoResponse::id, Function.identity()));
+
         List<PrevisualizacionInsumoDto> insumosPrev = new ArrayList<>(ingredientesOrdenados.size());
         List<FaltanteInsumoDto> faltantes = new ArrayList<>();
 
         for (RecetaInsumoProduccionDto ing : ingredientesOrdenados) {
-            InsumoResponse insumo = insumoService.obtenerPorId(ing.insumoId());
+            InsumoResponse insumo = insumosPorId.get(ing.insumoId());
+            if (insumo == null) {
+                insumo = insumoService.obtenerPorId(ing.insumoId());
+            }
             BigDecimal requerido = ing.cantidad().setScale(3, RoundingMode.HALF_UP);
             BigDecimal disponible = insumo.stockActual().setScale(3, RoundingMode.HALF_UP);
             BigDecimal diferencia = requerido.subtract(disponible).setScale(3, RoundingMode.HALF_UP);

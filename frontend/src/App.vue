@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
 import AppTopbar from '@/components/AppTopbar.vue'
+import LoginView from '@/components/LoginView.vue'
 import ToastContainer from '@/components/ToastContainer.vue'
 import { useAlertasStore } from '@/modules/alertas/store'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
 const alertasStore = useAlertasStore()
+const authStore = useAuthStore()
 
 const sidebarCollapsed = ref(false)
 const mobileMenuOpen = ref(false)
+
+const requiresLogin = computed(() => authStore.authEnabled && !authStore.authenticated)
 
 function handleToggleSidebar(): void {
   if (typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -24,6 +29,10 @@ function closeMobileMenu(): void {
   mobileMenuOpen.value = false
 }
 
+function handleAuthenticated(): void {
+  void alertasStore.refrescarResumen()
+}
+
 watch(
   () => route.fullPath,
   () => {
@@ -31,13 +40,18 @@ watch(
   },
 )
 
-onMounted(() => {
-  void alertasStore.refrescarResumen()
+onMounted(async () => {
+  await authStore.checkSession()
+  if (!requiresLogin.value) {
+    void alertasStore.refrescarResumen()
+  }
 })
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-stone-50 text-stone-900">
+  <LoginView v-if="requiresLogin" @authenticated="handleAuthenticated" />
+
+  <div v-else class="flex min-h-screen flex-col bg-stone-50 text-stone-900">
     <AppTopbar
       :sidebar-collapsed="sidebarCollapsed"
       :mobile-menu-open="mobileMenuOpen"

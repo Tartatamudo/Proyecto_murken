@@ -167,7 +167,7 @@ describe('StockView', () => {
     // Verify strictly read-only: no forms, no manual stock adjustment buttons
     expect(wrapper.find('form').exists()).toBe(false)
     const buttonTexts = wrapper.findAll('button').map((b) => b.text().toLowerCase())
-    expect(buttonTexts).toEqual(['actualizar', 'limpiar filtros'])
+    expect(buttonTexts).toEqual(['exportar csv', 'actualizar', 'limpiar filtros'])
 
     const textLower = wrapper.text().toLowerCase()
     expect(textLower).not.toContain('ajustar stock')

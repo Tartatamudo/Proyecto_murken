@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { Download } from 'lucide-vue-next'
+import { downloadCsv } from '@/utils/csv'
 import {
   formatCantidad,
   formatFechaHora,
@@ -88,6 +90,28 @@ function handleNextPage(): void {
   void store.nextPage()
 }
 
+function handleExportCsv(): void {
+  if (store.items.length === 0) {
+    return
+  }
+  downloadCsv(
+    'murken-movimientos-kardex.csv',
+    ['ID', 'Fecha', 'Producto', 'Categoría', 'Unidad', 'Movimiento', 'Operación', 'Cantidad', 'Quedó en', 'Nota'],
+    store.items.map((mov) => [
+      mov.id,
+      formatFechaHora(mov.fecha),
+      mov.itemNombre,
+      formatItemTipoKardex(mov.itemTipo),
+      mov.unidadMedida,
+      formatTipoMovimiento(mov.tipoMovimiento),
+      `${formatOrigenKardex(mov.origenTipo)} #${mov.origenId}`,
+      mov.cantidad,
+      mov.saldoResultante,
+      mov.descripcion?.trim() || '',
+    ]),
+  )
+}
+
 onMounted(() => {
   void store.fetchMovimientos(0)
 })
@@ -103,6 +127,16 @@ onMounted(() => {
             Historial de entradas y salidas de insumos, cerveza y barriles.
           </p>
         </div>
+        <button
+          type="button"
+          data-testid="export-kardex-csv"
+          :disabled="store.items.length === 0"
+          class="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-stone-700 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
+          @click="handleExportCsv"
+        >
+          <Download class="h-4 w-4" />
+          Exportar CSV
+        </button>
       </div>
 
       <div

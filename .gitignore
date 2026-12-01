@@ -21,3 +21,6 @@ frontend/coverage/
 *.iml
 .vscode/
 *.swp
+
+# Base de datos local de desarrollo
+.pgdata/

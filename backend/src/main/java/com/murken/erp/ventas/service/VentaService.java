@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -99,6 +101,62 @@ public class VentaService {
         return ventas.stream()
                 .map(venta -> VentaResponse.from(venta, cervezasPorId.get(venta.getCervezaId()), null, null))
                 .toList();
+    }
+
+    public Page<VentaResponse> listarPaginado(
+            Long cervezaId,
+            TipoVenta tipoVenta,
+            EstadoVenta estado,
+            OffsetDateTime desde,
+            OffsetDateTime hasta,
+            int page,
+            int size
+    ) {
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
+        }
+        if (page < 0) {
+            throw new IllegalArgumentException("El parámetro 'page' debe ser mayor o igual a 0");
+        }
+        if (size < 1 || size > 100) {
+            throw new IllegalArgumentException("El parámetro 'size' debe estar entre 1 y 100");
+        }
+
+        Specification<Venta> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (cervezaId != null) {
+                predicates.add(cb.equal(root.get("cervezaId"), cervezaId));
+            }
+            if (tipoVenta != null) {
+                predicates.add(cb.equal(root.get("tipoVenta"), tipoVenta));
+            }
+            if (estado != null) {
+                predicates.add(cb.equal(root.get("estado"), estado));
+            }
+            if (desde != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("fecha"), desde));
+            }
+            if (hasta != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("fecha"), hasta));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+
+        Sort orden = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
+        Page<Venta> pagina = ventaRepository.findAll(spec, PageRequest.of(page, size, orden));
+        if (pagina.isEmpty()) {
+            return pagina.map(v -> null);
+        }
+
+        Map<Long, String> cervezasPorId = cervezaService.listar(null, null).stream()
+                .collect(Collectors.toMap(CervezaResponse::id, CervezaResponse::nombre));
+
+        return pagina.map(venta -> VentaResponse.from(
+                venta,
+                cervezasPorId.get(venta.getCervezaId()),
+                null,
+                null
+        ));
     }
 
     public VentaResponse obtenerPorId(Long id) {

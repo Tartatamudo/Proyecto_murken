@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { BookOpen, FlaskConical } from 'lucide-vue-next'
+import { AlertTriangle, BookOpen, FlaskConical, ShoppingCart } from 'lucide-vue-next'
 import { useToastStore } from '@/stores/toast'
 import { formatCantidad, formatFechaHora } from '@/utils/formatters'
 import { useProduccionStore } from '../store'
@@ -13,6 +13,7 @@ const toastStore = useToastStore()
 
 const observacion = ref('')
 const localObservacionError = ref<string | null>(null)
+const confirmarModalOpen = ref(false)
 
 const filterRecetaId = ref('')
 const filterCervezaId = ref('')
@@ -94,7 +95,7 @@ function handleRecetaChange(event: Event): void {
   void store.seleccionarReceta(Number.isFinite(parsed) && parsed > 0 ? parsed : null)
 }
 
-async function handlePrepararSubmit(): Promise<void> {
+function handlePrepararSubmit(): void {
   if (store.recetaSeleccionadaId === null || store.preparando) {
     return
   }
@@ -106,10 +107,27 @@ async function handlePrepararSubmit(): Promise<void> {
     return
   }
 
+  confirmarModalOpen.value = true
+}
+
+function closeConfirmarModal(): void {
+  if (store.preparando) {
+    return
+  }
+  confirmarModalOpen.value = false
+}
+
+async function handleConfirmarPreparar(): Promise<void> {
+  if (store.recetaSeleccionadaId === null || store.preparando) {
+    return
+  }
+
+  const trimmedObs = observacion.value.trim()
   const created = await store.preparar(
     store.recetaSeleccionadaId,
     trimmedObs ? trimmedObs : null,
   )
+  confirmarModalOpen.value = false
   if (created) {
     observacion.value = ''
     toastStore.success(
@@ -252,6 +270,7 @@ onMounted(async () => {
                 <th class="px-3 py-2.5 text-right">Requerido</th>
                 <th class="px-3 py-2.5 text-right">Disponible</th>
                 <th class="px-3 py-2.5 text-right">Faltante</th>
+                <th class="px-3 py-2.5 text-right">Acción</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-red-100">
@@ -275,6 +294,16 @@ onMounted(async () => {
                 </td>
                 <td class="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums text-red-700">
                   {{ formatCantidad(item.faltante) }} {{ item.unidadMedida }}
+                </td>
+                <td class="whitespace-nowrap px-3 py-2.5 text-right">
+                  <RouterLink
+                    :to="`/compras?insumoId=${item.insumoId}&cantidad=${item.faltante}`"
+                    :data-testid="`faltante-comprar-btn-${item.insumoId}`"
+                    class="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-amber-700"
+                  >
+                    <ShoppingCart class="h-3.5 w-3.5" />
+                    Comprar faltante
+                  </RouterLink>
                 </td>
               </tr>
             </tbody>
@@ -673,5 +702,76 @@ onMounted(async () => {
         </table>
       </div>
     </section>
+
+    <div
+      v-if="confirmarModalOpen"
+      data-testid="confirmar-preparar-modal"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    >
+      <div class="w-full max-w-md rounded-xl border border-stone-200 bg-white p-6 shadow-xl">
+        <div class="flex items-start gap-3">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+            <AlertTriangle class="h-5 w-5" />
+          </div>
+          <div>
+            <h3 class="text-base font-semibold text-stone-900">Confirmar preparación</h3>
+            <p class="mt-1 text-sm text-stone-600">
+              La preparación descuenta insumos e incrementa el stock de cerveza de forma definitiva (no se puede anular).
+            </p>
+          </div>
+        </div>
+
+        <div
+          v-if="selectedRecetaOption"
+          class="mt-4 rounded-lg border border-stone-200 bg-stone-50 p-3.5 text-sm"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-stone-900">{{ selectedRecetaOption.nombre }}</span>
+            <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-emerald-800">
+              +{{ formatCantidad(selectedRecetaOption.litrosRendimiento) }} L
+            </span>
+          </div>
+          <p class="mt-0.5 text-xs text-stone-500">
+            Cerveza: {{ selectedRecetaOption.cervezaNombre }}
+          </p>
+          <ul class="mt-3 space-y-1 border-t border-stone-200 pt-2.5 text-xs text-stone-700">
+            <li
+              v-for="ing in selectedRecetaOption.insumos"
+              :key="ing.insumoId"
+              class="flex items-center justify-between gap-3"
+            >
+              <span>{{ ing.insumoNombre }}</span>
+              <span class="font-medium tabular-nums">
+                -{{ formatCantidad(ing.cantidad) }} {{ ing.unidadMedida }}
+              </span>
+            </li>
+          </ul>
+          <p v-if="observacion.trim()" class="mt-2.5 border-t border-stone-200 pt-2 text-xs text-stone-600">
+            Nota: {{ observacion.trim() }}
+          </p>
+        </div>
+
+        <div class="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            data-testid="cancelar-preparar-btn"
+            :disabled="store.preparando"
+            class="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
+            @click="closeConfirmarModal"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            data-testid="confirmar-preparar-btn"
+            :disabled="store.preparando"
+            class="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-amber-700 disabled:opacity-50"
+            @click="handleConfirmarPreparar"
+          >
+            {{ store.preparando ? 'Preparando...' : 'Confirmar y preparar' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

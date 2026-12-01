@@ -14,6 +14,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,20 +35,35 @@ public class VentaController {
     }
 
     @GetMapping
-    public List<VentaResponse> listar(
+    public ResponseEntity<List<VentaResponse>> listar(
             @RequestParam(required = false) Long cervezaId,
             @RequestParam(required = false) TipoVenta tipoVenta,
             @RequestParam(required = false) EstadoVenta estado,
             @RequestParam(required = false) String desde,
-            @RequestParam(required = false) String hasta
+            @RequestParam(required = false) String hasta,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size
     ) {
-        return ventaService.listar(
+        OffsetDateTime desdeParsed = parsearFecha(desde, false);
+        OffsetDateTime hastaParsed = parsearFecha(hasta, true);
+        if (page != null || size != null) {
+            int p = page != null ? page : 0;
+            int s = size != null ? size : 20;
+            Page<VentaResponse> result = ventaService.listarPaginado(
+                    cervezaId, tipoVenta, estado, desdeParsed, hastaParsed, p, s
+            );
+            return ResponseEntity.ok()
+                    .header("X-Total-Count", String.valueOf(result.getTotalElements()))
+                    .header("X-Total-Pages", String.valueOf(result.getTotalPages()))
+                    .body(result.getContent());
+        }
+        return ResponseEntity.ok(ventaService.listar(
                 cervezaId,
                 tipoVenta,
                 estado,
-                parsearFecha(desde, false),
-                parsearFecha(hasta, true)
-        );
+                desdeParsed,
+                hastaParsed
+        ));
     }
 
     @GetMapping("/{id}")

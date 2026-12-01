@@ -329,7 +329,7 @@ onMounted(() => {
 
 <template>
   <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
-    <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs xl:col-span-5">
+    <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs xl:sticky xl:top-20 xl:col-span-4">
       <div>
         <h2 class="text-lg font-semibold text-stone-900">Embarrilar cerveza</h2>
         <p class="text-sm text-stone-500">
@@ -498,7 +498,7 @@ onMounted(() => {
       </form>
     </section>
 
-    <div class="space-y-6 xl:col-span-7">
+    <div class="space-y-6 xl:col-span-8">
       <section class="rounded-xl border border-stone-200 bg-white p-6 shadow-xs">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
