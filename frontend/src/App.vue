@@ -1,28 +1,61 @@
 <script setup lang="ts">
-import { RouterView } from 'vue-router'
+import { onMounted, ref, watch } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
+import AppSidebar from '@/components/AppSidebar.vue'
+import AppTopbar from '@/components/AppTopbar.vue'
+import ToastContainer from '@/components/ToastContainer.vue'
+import { useAlertasStore } from '@/modules/alertas/store'
+
+const route = useRoute()
+const alertasStore = useAlertasStore()
+
+const sidebarCollapsed = ref(false)
+const mobileMenuOpen = ref(false)
+
+function handleToggleSidebar(): void {
+  if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+    mobileMenuOpen.value = !mobileMenuOpen.value
+    return
+  }
+  sidebarCollapsed.value = !sidebarCollapsed.value
+}
+
+function closeMobileMenu(): void {
+  mobileMenuOpen.value = false
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    mobileMenuOpen.value = false
+  },
+)
+
+onMounted(() => {
+  void alertasStore.refrescarResumen()
+})
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col bg-stone-50 text-stone-900">
-    <header class="border-b border-stone-200 bg-white">
-      <div class="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-        <div class="flex items-center gap-3">
-          <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-600 text-sm font-bold text-white">
-            M
-          </div>
-          <div>
-            <h1 class="text-lg font-semibold leading-tight text-stone-900">Murken ERP</h1>
-            <p class="text-xs text-stone-500">ERP cervecero reducido</p>
-          </div>
-        </div>
-        <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800">
-          Base del sistema
-        </span>
-      </div>
-    </header>
+  <div class="flex min-h-screen flex-col bg-stone-50 text-stone-900">
+    <AppTopbar
+      :sidebar-collapsed="sidebarCollapsed"
+      :mobile-menu-open="mobileMenuOpen"
+      @toggle-sidebar="handleToggleSidebar"
+    />
 
-    <main class="mx-auto w-full max-w-5xl flex-1 px-6 py-8">
-      <RouterView />
-    </main>
+    <div class="flex flex-1">
+      <AppSidebar
+        :collapsed="sidebarCollapsed"
+        :mobile-open="mobileMenuOpen"
+        @close-mobile="closeMobileMenu"
+      />
+
+      <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <RouterView />
+      </main>
+    </div>
+
+    <ToastContainer />
   </div>
 </template>
