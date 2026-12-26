@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { ApiError } from '@/api/client'
+import { applyStoreError } from '@/utils/errors'
 import * as barrilesApi from './api'
 import {
   CAPACIDADES_BARRIL,
@@ -84,20 +84,7 @@ export const useBarrilesStore = defineStore('barriles', () => {
   }
 
   function applyError(err: unknown, fallbackMessage: string): void {
-    if (err instanceof ApiError) {
-      error.value = err.problem?.detail || err.problem?.title || err.message
-      fieldErrors.value = err.problem?.errors ? { ...err.problem.errors } : {}
-      return
-    }
-
-    if (err instanceof Error) {
-      error.value = err.message
-      fieldErrors.value = {}
-      return
-    }
-
-    error.value = fallbackMessage
-    fieldErrors.value = {}
+    applyStoreError(err, fallbackMessage, error, fieldErrors)
   }
 
   async function fetchCervezasActivas(): Promise<void> {

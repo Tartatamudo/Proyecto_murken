@@ -47,6 +47,4 @@ export function listProducciones(filter?: ProduccionesFilter): Promise<Produccio
   return apiRequest<Produccion[]>(query ? `/producciones?${query}` : '/producciones')
 }
 
-export function getProduccion(id: number): Promise<Produccion> {
-  return apiRequest<Produccion>(`/producciones/${id}`)
-}
+

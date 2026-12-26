@@ -1,6 +1,6 @@
-export const CAPACIDADES_BARRIL = [20, 30, 50] as const
+import { CAPACIDADES_BARRIL, type CapacidadBarril } from '@/constants/barriles'
 
-export type CapacidadBarril = (typeof CAPACIDADES_BARRIL)[number]
+export { CAPACIDADES_BARRIL, type CapacidadBarril }
 
 export interface StockInsumoItem {
   id: number

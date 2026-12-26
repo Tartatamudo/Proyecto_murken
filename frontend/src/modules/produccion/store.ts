@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { ApiError } from '@/api/client'
 import { useAlertasStore } from '@/modules/alertas/store'
+import { extractErrorMessage } from '@/utils/errors'
 import * as produccionApi from './api'
 import type {
   FaltanteInsumo,
@@ -36,16 +37,6 @@ function sanitizeFilters(raw: ProduccionesFilter): ProduccionesFilter {
   return clean
 }
 
-function extractErrorMessage(err: unknown, fallbackMessage: string): string {
-  if (err instanceof ApiError) {
-    return err.problem?.detail || err.problem?.title || err.message
-  }
-  if (err instanceof Error) {
-    return err.message
-  }
-  return fallbackMessage
-}
-
 export const useProduccionStore = defineStore('produccion', () => {
   const recetasActivas = ref<RecetaActivaOption[]>([])
   const recetaSeleccionadaId = ref<number | null>(null)
@@ -75,6 +66,7 @@ export const useProduccionStore = defineStore('produccion', () => {
 
   async function previsualizar(recetaId: number): Promise<PrevisualizacionProduccion | null> {
     loadingPrevisualizacion.value = true
+    error.value = null
     try {
       const result = await produccionApi.previsualizarProduccion(recetaId)
       previsualizacion.value = result
@@ -107,6 +99,7 @@ export const useProduccionStore = defineStore('produccion', () => {
     }
 
     loading.value = true
+    error.value = null
     try {
       historial.value = await produccionApi.listProducciones(sanitizeFilters(filters.value))
     } catch (err) {
@@ -138,7 +131,7 @@ export const useProduccionStore = defineStore('produccion', () => {
     } catch (err) {
       error.value = extractErrorMessage(err, 'No fue posible preparar la cerveza')
       if (err instanceof ApiError && err.status === 409) {
-        const problemFaltantes = (err.problem as { faltantes?: FaltanteInsumo[] } | undefined)?.faltantes
+        const problemFaltantes = err.problem?.faltantes
         faltantes.value = Array.isArray(problemFaltantes) ? problemFaltantes : []
       }
       return null

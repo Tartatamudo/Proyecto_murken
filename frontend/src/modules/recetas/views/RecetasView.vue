@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import ErrorBanner from '@/components/ErrorBanner.vue'
+import { useModalA11y } from '@/composables/useModalA11y'
+import { useToastStore } from '@/stores/toast'
 import { debounce } from '@/utils/debounce'
 import { formatCantidad } from '@/utils/formatters'
 import { useRecetasStore, type ActivaFilter } from '../store'
@@ -16,8 +19,10 @@ interface FormInsumoLine {
 
 const router = useRouter()
 const store = useRecetasStore()
+const toastStore = useToastStore()
 
 const modalOpen = ref(false)
+const nombreInputRef = ref<HTMLInputElement | null>(null)
 const editingReceta = ref<Receta | null>(null)
 const formNombre = ref('')
 const formCervezaId = ref('')
@@ -162,6 +167,8 @@ function closeModal(): void {
   store.clearErrors()
 }
 
+const { onBackdropClick } = useModalA11y(modalOpen, closeModal, nombreInputRef)
+
 function addInsumoLine(): void {
   duplicateInsumoMessage.value = null
   delete localErrors.value.insumos
@@ -283,6 +290,7 @@ function validateForm(): boolean {
 }
 
 async function handleSubmit(): Promise<void> {
+  if (store.saving) return
   store.clearErrors()
   duplicateInsumoMessage.value = null
 
@@ -300,12 +308,18 @@ async function handleSubmit(): Promise<void> {
     })),
   }
 
+  const wasEditing = editingReceta.value !== null
   const result = editingReceta.value
     ? await store.updateReceta(editingReceta.value.id, payload)
     : await store.createReceta(payload)
 
   if (result) {
     closeModal()
+    toastStore.success(
+      wasEditing
+        ? `Receta "${result.nombre}" actualizada.`
+        : `Receta "${result.nombre}" creada.`,
+    )
   }
 }
 
@@ -329,7 +343,15 @@ function handleCervezaFilterChange(): void {
 }
 
 async function handleToggleEstado(receta: Receta): Promise<void> {
-  await store.toggleEstado(receta.id, !receta.activa)
+  if (store.saving) return
+  const updated = await store.toggleEstado(receta.id, !receta.activa)
+  if (updated) {
+    toastStore.success(
+      updated.activa
+        ? `Receta "${updated.nombre}" activada.`
+        : `Receta "${updated.nombre}" desactivada.`,
+    )
+  }
 }
 
 function handlePreparar(receta: Receta): void {
@@ -430,13 +452,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <p
-        v-if="store.error && !modalOpen"
-        data-testid="page-error"
-        class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-      >
-        {{ store.error }}
-      </p>
+      <ErrorBanner v-if="!modalOpen" :message="store.error" class="mt-4" />
 
       <div class="mt-5 overflow-x-auto">
         <div
@@ -487,12 +503,12 @@ onUnmounted(() => {
         >
           <thead>
             <tr class="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
-              <th class="py-3 pr-4">Nombre</th>
-              <th class="px-4 py-3">Cerveza</th>
-              <th class="px-4 py-3 text-right">Rinde</th>
-              <th class="px-4 py-3">Ingredientes</th>
-              <th class="px-4 py-3">Estado</th>
-              <th class="py-3 pl-4 text-right">Acciones</th>
+              <th scope="col" class="py-3 pr-4">Nombre</th>
+              <th scope="col" class="px-4 py-3">Cerveza</th>
+              <th scope="col" class="px-4 py-3 text-right">Rinde</th>
+              <th scope="col" class="px-4 py-3">Ingredientes</th>
+              <th scope="col" class="px-4 py-3">Estado</th>
+              <th scope="col" class="py-3 pl-4 text-right">Acciones</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-stone-100">
@@ -589,6 +605,7 @@ onUnmounted(() => {
       role="dialog"
       aria-modal="true"
       :aria-labelledby="isEditing ? 'modal-title-edit' : 'modal-title-create'"
+      @click="onBackdropClick"
     >
       <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-stone-200 bg-white p-6 shadow-lg">
         <div class="flex items-start justify-between gap-4">
@@ -616,6 +633,7 @@ onUnmounted(() => {
         <p
           v-if="store.error"
           data-testid="modal-error"
+          role="alert"
           class="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
         >
           {{ store.error }}
@@ -629,15 +647,24 @@ onUnmounted(() => {
               </label>
               <input
                 id="receta-nombre"
+                ref="nombreInputRef"
                 v-model="formNombre"
                 type="text"
                 maxlength="120"
                 required
                 data-testid="input-nombre"
                 placeholder="Ej. Receta Amber Ale 200 L"
+                :aria-invalid="getFieldError('nombre') ? 'true' : undefined"
+                :aria-describedby="getFieldError('nombre') ? 'receta-nombre-error' : undefined"
                 class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200"
               />
-              <p v-if="getFieldError('nombre')" data-testid="error-nombre" class="mt-1 text-xs text-red-600">
+              <p
+                v-if="getFieldError('nombre')"
+                id="receta-nombre-error"
+                data-testid="error-nombre"
+                role="alert"
+                class="mt-1 text-xs text-red-600"
+              >
                 {{ getFieldError('nombre') }}
               </p>
             </div>
@@ -727,6 +754,7 @@ onUnmounted(() => {
             <p
               v-if="getFieldError('insumos')"
               data-testid="error-insumos"
+              role="alert"
               class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
             >
               {{ getFieldError('insumos') }}

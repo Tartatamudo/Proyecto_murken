@@ -114,6 +114,7 @@ describe('useAlertasStore', () => {
     )
 
     await expect(store.refrescarResumen()).resolves.toBeUndefined()
-    expect(store.error).toBe('No se pudo calcular el resumen de alertas')
+    // refrescarResumen es silencioso: no debe contaminar alertasStore.error
+    expect(store.error).toBe('Estado de alerta no soportado')
   })
 })

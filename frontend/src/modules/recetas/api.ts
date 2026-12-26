@@ -40,10 +40,6 @@ export function listRecetas(filter?: RecetasFilter): Promise<Receta[]> {
   return apiRequest<Receta[]>(query ? `/recetas?${query}` : '/recetas')
 }
 
-export function getReceta(id: number): Promise<Receta> {
-  return apiRequest<Receta>(`/recetas/${id}`)
-}
-
 export function createReceta(payload: RecetaPayload): Promise<Receta> {
   return apiRequest<Receta>('/recetas', {
     method: 'POST',

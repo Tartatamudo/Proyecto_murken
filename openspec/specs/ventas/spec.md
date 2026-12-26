@@ -47,3 +47,10 @@ La vista `/ventas` SHALL organizar el formulario de venta (`GRANEL` / `BARRIL`) 
 #### Scenario: Registro exitoso en escritorio manteniendo historial visible
 - **WHEN** el usuario registra o anula una venta en `/ventas`
 - **THEN** el historial permanece inmediatamente visible junto al formulario y la confirmación aparece mediante notificación toast no intrusiva
+
+### Requirement: Filtros sincronizados, guard saving y cálculo bidireccional en Ventas
+`VentasView.vue` SHALL sincronizar sus refs de filtro con `store.filters` al remontar, aplicar `if (store.saving) return` en submits, resolver cálculo bidireccional al ingresar `precioTotal` antes que `cantidad` y usar el modal de anulación accesible compartido.
+
+#### Scenario: Remontar Ventas preserva los controles alineados al store
+- **WHEN** el usuario aplica filtros, navega a otra vista y vuelve a `/ventas`
+- **THEN** los controles de filtro muestran exactamente el estado activo de `store.filters`

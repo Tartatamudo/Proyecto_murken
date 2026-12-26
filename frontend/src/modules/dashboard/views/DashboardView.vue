@@ -13,13 +13,13 @@ import {
   ShoppingCart,
 } from 'lucide-vue-next'
 import type { AlertaStock } from '@/modules/alertas/types'
-import type { StockBarrilItem } from '@/modules/stock/types'
 import {
   formatCantidad,
   formatFechaHora,
   formatOrigenKardex,
   formatTipoMovimiento,
 } from '@/utils/formatters'
+import { getLitrosEquivalentes } from '@/utils/numbers'
 import { useDashboardStore } from '../store'
 import { LIMITES_OPERACIONES, type KardexMovimiento } from '../types'
 
@@ -61,13 +61,6 @@ function formatItemKardex(mov: KardexMovimiento): string {
 function formatDescripcion(descripcion: string | null): string {
   const trimmed = descripcion?.trim()
   return trimmed ? trimmed : '—'
-}
-
-function getLitrosEquivalentes(item: StockBarrilItem): number {
-  if (item.litrosEquivalentes !== undefined && item.litrosEquivalentes !== null) {
-    return Number(item.litrosEquivalentes)
-  }
-  return item.capacidadLitros * item.cantidadLlenos
 }
 
 function getNivelPorcentaje(alerta: AlertaStock): number {

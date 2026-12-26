@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import ConfirmAnulacionModal from '@/components/ConfirmAnulacionModal.vue'
 import { useToastStore } from '@/stores/toast'
 import { formatCantidad, formatEstadoOperacion, formatFechaHora, formatMoneda } from '@/utils/formatters'
+import { round2 } from '@/utils/numbers'
 import { useComprasStore } from '../store'
 import {
   ESTADOS_COMPRA,
@@ -23,10 +25,13 @@ const formCostoTotal = ref<string>('')
 const formObservacion = ref<string>('')
 const localFormErrors = ref<Record<string, string>>({})
 
-const filterInsumoId = ref<string>('')
-const filterEstado = ref<EstadoCompra | ''>('')
-const filterDesde = ref<string>('')
-const filterHasta = ref<string>('')
+const filterInsumoId = ref<string>(
+  store.filters.insumoId !== undefined ? String(store.filters.insumoId) : '',
+)
+const filterEstado = ref<EstadoCompra | ''>(store.filters.estado ?? '')
+const filterDesde = ref<string>(store.filters.desde ?? '')
+const filterHasta = ref<string>(store.filters.hasta ?? '')
+const lastEditedCostField = ref<'unitario' | 'total'>('unitario')
 
 const anularModalOpen = ref(false)
 const compraAAnular = ref<Compra | null>(null)
@@ -43,8 +48,24 @@ const selectedInsumo = computed(() => {
   return store.insumosActivos.find((insumo) => insumo.id === id) ?? null
 })
 
-function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100
+function getCreateFieldError(field: string): string | undefined {
+  if (localFormErrors.value[field]) {
+    return localFormErrors.value[field]
+  }
+  if (errorScope.value === 'create') {
+    return store.fieldErrors[field]
+  }
+  return undefined
+}
+
+function getAnularFieldError(field: string): string | undefined {
+  if (localAnularErrors.value[field]) {
+    return localAnularErrors.value[field]
+  }
+  if (errorScope.value === 'anular') {
+    return store.fieldErrors[field]
+  }
+  return undefined
 }
 
 function parseRouteInsumoId(): number | null {
@@ -68,36 +89,27 @@ function applyRouteInsumoPreselection(): void {
   }
 }
 
-function getCreateFieldError(field: string): string | undefined {
-  if (localFormErrors.value[field]) {
-    return localFormErrors.value[field]
-  }
-  if (errorScope.value === 'create') {
-    return store.fieldErrors[field]
-  }
-  return undefined
-}
-
-function getAnularFieldError(field: string): string | undefined {
-  if (localAnularErrors.value[field]) {
-    return localAnularErrors.value[field]
-  }
-  if (errorScope.value === 'anular') {
-    return store.fieldErrors[field]
-  }
-  return undefined
-}
-
 function handleCantidadInput(): void {
   const qty = Number(String(formCantidad.value).trim())
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return
+  }
   const unitRaw = String(formCostoUnitario.value).trim()
+  const totalRaw = String(formCostoTotal.value).trim()
   const unit = unitRaw === '' ? Number.NaN : Number(unitRaw)
-  if (Number.isFinite(qty) && qty > 0 && Number.isFinite(unit) && unit >= 0) {
+  const total = totalRaw === '' ? Number.NaN : Number(totalRaw)
+
+  if (Number.isFinite(unit) && unit >= 0 && lastEditedCostField.value !== 'total') {
     formCostoTotal.value = String(round2(qty * unit))
+  } else if (Number.isFinite(unit) && unit >= 0) {
+    formCostoTotal.value = String(round2(qty * unit))
+  } else if (Number.isFinite(total) && total >= 0) {
+    formCostoUnitario.value = String(round2(total / qty))
   }
 }
 
 function handleCostoUnitarioInput(): void {
+  lastEditedCostField.value = 'unitario'
   const qty = Number(String(formCantidad.value).trim())
   const unitRaw = String(formCostoUnitario.value).trim()
   const unit = unitRaw === '' ? Number.NaN : Number(unitRaw)
@@ -107,6 +119,7 @@ function handleCostoUnitarioInput(): void {
 }
 
 function handleCostoTotalInput(): void {
+  lastEditedCostField.value = 'total'
   const qty = Number(String(formCantidad.value).trim())
   const totalRaw = String(formCostoTotal.value).trim()
   const total = totalRaw === '' ? Number.NaN : Number(totalRaw)
@@ -160,6 +173,7 @@ function resetCreateForm(): void {
 }
 
 async function handleCreateSubmit(): Promise<void> {
+  if (store.saving) return
   errorScope.value = 'create'
   store.clearErrors()
 
@@ -258,7 +272,7 @@ function validateAnularForm(): boolean {
 }
 
 async function handleAnularSubmit(): Promise<void> {
-  if (!compraAAnular.value) {
+  if (store.saving || !compraAAnular.value) {
     return
   }
 
@@ -661,89 +675,26 @@ onMounted(async () => {
       </div>
     </section>
 
-    <div
-      v-if="anularModalOpen && compraAAnular"
-      data-testid="anular-modal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="anular-modal-title"
-    >
-      <div class="w-full max-w-md rounded-xl border border-stone-200 bg-white p-6 shadow-lg">
-        <div class="flex items-start justify-between gap-4">
-          <div>
-            <h3 id="anular-modal-title" class="text-base font-semibold text-stone-900">
-              Anular compra #{{ compraAAnular.id }}
-            </h3>
-            <p class="mt-1 text-xs text-stone-500">
-              Se descontará esta cantidad de tu inventario:
-              <span class="tabular-nums">{{ formatCantidad(compraAAnular.cantidad) }}</span>
-              {{ compraAAnular.unidadMedida }} de
-              <span class="font-medium text-stone-800">{{ compraAAnular.insumoNombre }}</span>.
-            </p>
-          </div>
-          <button
-            type="button"
-            class="rounded-md p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-600"
-            aria-label="Cerrar modal"
-            @click="closeAnularModal"
-          >
-            ✕
-          </button>
-        </div>
-
-        <p
-          v-if="errorScope === 'anular' && store.error"
-          data-testid="anular-modal-error"
-          class="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-        >
-          {{ store.error }}
-        </p>
-
-        <form class="mt-4 space-y-4" novalidate @submit.prevent="handleAnularSubmit">
-          <div>
-            <label for="compra-motivo-anulacion" class="block text-xs font-medium text-stone-700">
-              Motivo de anulación
-            </label>
-            <textarea
-              id="compra-motivo-anulacion"
-              v-model="formMotivoAnulacion"
-              rows="3"
-              maxlength="255"
-              required
-              data-testid="input-motivo"
-              placeholder="Ej. Error de digitación en cantidad o insumo"
-              class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200"
-            />
-            <p
-              v-if="getAnularFieldError('motivo')"
-              data-testid="error-motivo"
-              class="mt-1 text-xs text-red-600"
-            >
-              {{ getAnularFieldError('motivo') }}
-            </p>
-          </div>
-
-          <div class="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              data-testid="cancel-anular-btn"
-              class="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
-              @click="closeAnularModal"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              data-testid="confirm-anular-btn"
-              :disabled="store.saving"
-              class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {{ store.saving ? 'Anulando...' : 'Confirmar anulación' }}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <ConfirmAnulacionModal
+      v-model:motivo="formMotivoAnulacion"
+      :open="anularModalOpen && compraAAnular !== null"
+      :title="compraAAnular ? `Anular compra #${compraAAnular.id}` : 'Anular compra'"
+      :subtitle="
+        compraAAnular
+          ? `Se descontará esta cantidad de tu inventario: ${formatCantidad(compraAAnular.cantidad)} ${compraAAnular.unidadMedida} de ${compraAAnular.insumoNombre}.`
+          : undefined
+      "
+      :modal-error="errorScope === 'anular' ? store.error : null"
+      :motivo-error="getAnularFieldError('motivo')"
+      :saving="store.saving"
+      placeholder="Ej. Error de digitación en cantidad o insumo"
+      motivo-test-id="input-motivo"
+      error-test-id="error-motivo"
+      cancel-test-id="cancel-anular-btn"
+      submit-test-id="confirm-anular-btn"
+      input-id="compra-motivo-anulacion"
+      @cancel="closeAnularModal"
+      @confirm="handleAnularSubmit"
+    />
   </div>
 </template>

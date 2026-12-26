@@ -1,15 +1,30 @@
-export interface ProblemDetail {
+export interface FaltanteProblemItem {
+  insumoId: number
+  nombre: string
+  unidadMedida: string
+  requerido: number
+  disponible: number
+  faltante: number
+}
+
+export interface ProblemDetail<TExtra extends object = Record<string, unknown>> {
   title?: string
   status?: number
   detail?: string
   errors?: Record<string, string>
+  faltantes?: FaltanteProblemItem[]
+  extensions?: TExtra
 }
 
-export class ApiError extends Error {
+export class ApiError<TExtra extends object = Record<string, unknown>> extends Error {
   readonly status: number
-  readonly problem?: ProblemDetail
+  readonly problem?: ProblemDetail<TExtra> & Partial<TExtra>
 
-  constructor(message: string, status: number, problem?: ProblemDetail) {
+  constructor(
+    message: string,
+    status: number,
+    problem?: ProblemDetail<TExtra> & Partial<TExtra>,
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
@@ -17,25 +32,133 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+export interface ApiRequestOptions extends RequestInit {
+  timeoutMs?: number
+}
+
+export function isAbortError(err: unknown): boolean {
+  return (
+    (err instanceof DOMException && err.name === 'AbortError') ||
+    (err instanceof Error && err.name === 'AbortError')
+  )
+}
+
+function createAbortError(message = 'Solicitud cancelada'): Error {
+  const err = new Error(message)
+  err.name = 'AbortError'
+  return err
+}
+
+function normalizeHeaders(headers?: HeadersInit): Record<string, string> {
+  if (!headers) {
+    return {}
+  }
+  if (headers instanceof Headers) {
+    const record: Record<string, string> = {}
+    headers.forEach((value, key) => {
+      record[key] = value
+    })
+    return record
+  }
+  if (Array.isArray(headers)) {
+    const record: Record<string, string> = {}
+    for (const [key, value] of headers) {
+      record[key] = value
+    }
+    return record
+  }
+  return { ...headers }
+}
+
+export async function apiRequest<T, TExtra extends object = Record<string, unknown>>(
+  path: string,
+  init?: ApiRequestOptions,
+): Promise<T> {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
-  const response = await fetch(`/api${normalizedPath}`, {
-    headers: {
-      Accept: 'application/json',
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...init?.headers,
-    },
-    ...init,
-  })
+  const { headers: initHeaders, signal: externalSignal, timeoutMs, ...restInit } = init ?? {}
+
+  const controller = new AbortController()
+  let timedOut = false
+  let timeoutId: ReturnType<typeof setTimeout> | undefined
+
+  const onExternalAbort = (): void => {
+    controller.abort(externalSignal?.reason)
+  }
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      throw createAbortError()
+    }
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+
+  if (timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    timeoutId = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, timeoutMs)
+  }
+
+  let response: Response
+  try {
+    response = await fetch(`/api${normalizedPath}`, {
+      ...restInit,
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+        ...(restInit.body !== undefined && restInit.body !== null
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+        ...normalizeHeaders(initHeaders),
+      },
+    })
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError<TExtra>('La solicitud tardó demasiado. Intenta nuevamente.', 0)
+    }
+    if (isAbortError(err)) {
+      throw err
+    }
+    if (err instanceof TypeError) {
+      throw new ApiError<TExtra>(
+        'No fue posible conectar con el servidor. Verifica tu conexión.',
+        0,
+      )
+    }
+    throw err
+  } finally {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId)
+    }
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort)
+    }
+  }
+
+  if (response.status === 204 || response.status === 205) {
+    return undefined as T
+  }
 
   const contentType = response.headers.get('content-type') ?? ''
-  const isJson = contentType.includes('application/json') || contentType.includes('application/problem+json')
-  const payload = isJson ? ((await response.json()) as unknown) : undefined
+  const isJson =
+    contentType.includes('application/json') || contentType.includes('application/problem+json')
+
+  let payload: unknown = undefined
+  if (isJson) {
+    const rawText = await response.text()
+    if (rawText.trim().length > 0) {
+      try {
+        payload = JSON.parse(rawText) as unknown
+      } catch {
+        payload = undefined
+      }
+    }
+  }
 
   if (!response.ok) {
-    const problem = (payload ?? undefined) as ProblemDetail | undefined
+    const problem = (payload ?? undefined) as (ProblemDetail<TExtra> & Partial<TExtra>) | undefined
     const message = problem?.detail || problem?.title || `Error HTTP ${response.status}`
-    throw new ApiError(message, response.status, problem)
+    throw new ApiError<TExtra>(message, response.status, problem)
   }
 
   return payload as T

@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { ApiError } from '@/api/client'
 import { useAlertasStore } from '@/modules/alertas/store'
+import { extractErrorMessage } from '@/utils/errors'
+import { getLitrosEquivalentes } from '@/utils/numbers'
 import * as dashboardApi from './api'
 import type { DashboardResumen, StockGlobal } from './types'
 
@@ -31,22 +32,8 @@ export const useDashboardStore = defineStore('dashboard', () => {
   )
 
   const totalLitrosEnBarriles = computed(() =>
-    saldos.value.barriles.reduce(
-      (acc, item) =>
-        acc + Number(item.litrosEquivalentes ?? item.capacidadLitros * item.cantidadLlenos),
-      0,
-    ),
+    saldos.value.barriles.reduce((acc, item) => acc + getLitrosEquivalentes(item), 0),
   )
-
-  function extractErrorMessage(err: unknown, fallbackMessage: string): string {
-    if (err instanceof ApiError) {
-      return err.problem?.detail || err.problem?.title || err.message
-    }
-    if (err instanceof Error) {
-      return err.message
-    }
-    return fallbackMessage
-  }
 
   async function cargarDashboard(limite?: number): Promise<void> {
     if (limite !== undefined && Number.isFinite(limite)) {
@@ -58,12 +45,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     try {
       const data = await dashboardApi.getDashboard(limiteOperaciones.value)
       resumen.value = data
-
-      const alertasStore = useAlertasStore()
-      alertasStore.totalActivas = data.totalAlertasActivas
-      if (alertasStore.estadoFiltro === 'ACTIVA') {
-        alertasStore.alertas = data.alertasActivas
-      }
+      useAlertasStore().sincronizarDesdeDashboard(data.totalAlertasActivas, data.alertasActivas)
     } catch (err) {
       error.value = extractErrorMessage(err, 'No fue posible cargar el dashboard operativo')
     } finally {

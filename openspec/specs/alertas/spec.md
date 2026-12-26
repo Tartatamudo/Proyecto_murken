@@ -44,3 +44,10 @@ El esquema de base de datos de `alertas_stock` MUST exigir explícitamente `acti
 #### Scenario: Rechazo directo en PostgreSQL de alerta ACTIVA con activa_insumo_id nulo
 - **WHEN** se intenta insertar en `alertas_stock` una fila con `estado = 'ACTIVA'` y `activa_insumo_id = NULL`
 - **THEN** la base de datos rechaza la inserción por violación del constraint `chk_alertas_estado`
+
+### Requirement: Acción explícita de sincronización y refresco silencioso en Alertas
+`alertas/store.ts` SHALL exponer `sincronizarDesdeDashboard` para actualizar `totalActivas` y `alertas`, SHALL evitar contaminar `alertasStore.error` si falla `refrescarResumen()`, y `alertas/api.ts` SHALL construir query params mediante `URLSearchParams`.
+
+#### Scenario: Fallo de refrescarResumen no ensucia la vista de alertas
+- **WHEN** `refrescarResumen()` falla por un error temporal de red
+- **THEN** `alertasStore.error` permanece intacto sin mostrar un banner erróneo en `/alertas`

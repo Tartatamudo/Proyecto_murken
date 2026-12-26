@@ -17,10 +17,6 @@ export function listCervezas(filter?: CervezasFilter): Promise<Cerveza[]> {
   return apiRequest<Cerveza[]>(query ? `/cervezas?${query}` : '/cervezas')
 }
 
-export function getCerveza(id: number): Promise<Cerveza> {
-  return apiRequest<Cerveza>(`/cervezas/${id}`)
-}
-
 export function createCerveza(payload: CervezaPayload): Promise<Cerveza> {
   return apiRequest<Cerveza>('/cervezas', {
     method: 'POST',
