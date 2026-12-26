@@ -17,10 +17,6 @@ export function listInsumos(filter?: InsumosFilter): Promise<Insumo[]> {
   return apiRequest<Insumo[]>(query ? `/insumos?${query}` : '/insumos')
 }
 
-export function getInsumo(id: number): Promise<Insumo> {
-  return apiRequest<Insumo>(`/insumos/${id}`)
-}
-
 export function createInsumo(payload: InsumoPayload): Promise<Insumo> {
   return apiRequest<Insumo>('/insumos', {
     method: 'POST',

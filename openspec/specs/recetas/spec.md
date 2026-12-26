@@ -33,3 +33,10 @@ La vista `/recetas` SHALL permitir agregar y quitar filas de insumos impidiendo 
 #### Scenario: Prevención de insumo duplicado en el formulario de receta
 - **WHEN** el usuario intenta añadir un insumo ya seleccionado en otra línea de la receta
 - **THEN** la interfaz bloquea el duplicado e informa al usuario antes de enviar
+
+### Requirement: Guard de doble envío, toasts y A11y en Recetas
+`RecetasView.vue` SHALL aplicar `if (store.saving) return` al inicio de cada submit, mostrar toasts consistentes en creación/edición/cambio de estado y proveer modal accesible (`Escape`, backdrop, foco) junto con `role="alert"`, `aria-invalid`/`aria-describedby` y `scope="col"`.
+
+#### Scenario: Cierre accesible del modal de receta con Escape
+- **WHEN** el modal de receta está abierto y el usuario presiona `Escape`
+- **THEN** el modal se cierra y devuelve el foco al control que lo abrió

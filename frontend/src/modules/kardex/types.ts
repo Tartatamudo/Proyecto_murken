@@ -18,9 +18,7 @@ export const ORIGENES_MOVIMIENTO_KARDEX = [
 
 export type OrigenMovimientoKardex = (typeof ORIGENES_MOVIMIENTO_KARDEX)[number]
 
-export const CAPACIDADES_BARRIL = [20, 30, 50] as const
-
-export type CapacidadBarril = (typeof CAPACIDADES_BARRIL)[number]
+export { CAPACIDADES_BARRIL, type CapacidadBarril } from '@/constants/barriles'
 
 export interface KardexMovimiento {
   id: number

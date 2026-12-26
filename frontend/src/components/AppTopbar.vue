@@ -1,13 +1,38 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Bell, Menu } from 'lucide-vue-next'
 import { useAlertasStore } from '@/modules/alertas/store'
 
-defineProps<{
+const props = defineProps<{
   sidebarCollapsed: boolean
   mobileMenuOpen: boolean
 }>()
+
+const isMobile = ref(typeof window !== 'undefined' ? window.innerWidth < 1024 : false)
+
+function updateViewport(): void {
+  if (typeof window !== 'undefined') {
+    isMobile.value = window.innerWidth < 1024
+  }
+}
+
+onMounted(() => {
+  updateViewport()
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', updateViewport)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('resize', updateViewport)
+  }
+})
+
+const sidebarExpanded = computed(() =>
+  isMobile.value ? props.mobileMenuOpen : !props.sidebarCollapsed,
+)
 
 const emit = defineEmits<{
   toggleSidebar: []
@@ -46,7 +71,7 @@ const activeTitle = computed(() => {
         <button
           type="button"
           data-testid="sidebar-toggle"
-          :aria-expanded="!sidebarCollapsed || mobileMenuOpen"
+          :aria-expanded="sidebarExpanded"
           aria-label="Alternar menú lateral"
           title="Alternar menú lateral"
           class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-600 transition hover:bg-stone-100 hover:text-stone-900"

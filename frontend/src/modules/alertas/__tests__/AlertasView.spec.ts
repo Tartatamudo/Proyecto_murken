@@ -169,11 +169,17 @@ describe('AlertasView', () => {
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
-        { path: '/', name: 'home', component: { template: '<div />' } },
+        { path: '/', name: 'dashboard', component: { template: '<div />' } },
+        { path: '/stock', name: 'stock', component: { template: '<div />' } },
+        { path: '/alertas', name: 'alertas', component: AlertasView },
+        { path: '/kardex', name: 'kardex', component: { template: '<div />' } },
+        { path: '/compras', name: 'compras', component: { template: '<div />' } },
+        { path: '/produccion', name: 'produccion', component: { template: '<div />' } },
+        { path: '/barriles', name: 'barriles', component: { template: '<div />' } },
+        { path: '/ventas', name: 'ventas', component: { template: '<div />' } },
         { path: '/insumos', name: 'insumos', component: { template: '<div />' } },
         { path: '/cervezas', name: 'cervezas', component: { template: '<div />' } },
-        { path: '/kardex', name: 'kardex', component: { template: '<div />' } },
-        { path: '/alertas', name: 'alertas', component: AlertasView },
+        { path: '/recetas', name: 'recetas', component: { template: '<div />' } },
       ],
     })
     await router.push('/')

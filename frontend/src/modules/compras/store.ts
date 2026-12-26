@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { ApiError } from '@/api/client'
 import { useAlertasStore } from '@/modules/alertas/store'
+import { toLocalDateKey } from '@/utils/dateChile'
+import { applyStoreError } from '@/utils/errors'
 import * as comprasApi from './api'
 import type {
   AnularCompraPayload,
@@ -50,20 +51,7 @@ export const useComprasStore = defineStore('compras', () => {
   }
 
   function applyError(err: unknown, fallbackMessage: string): void {
-    if (err instanceof ApiError) {
-      error.value = err.problem?.detail || err.problem?.title || err.message
-      fieldErrors.value = err.problem?.errors ? { ...err.problem.errors } : {}
-      return
-    }
-
-    if (err instanceof Error) {
-      error.value = err.message
-      fieldErrors.value = {}
-      return
-    }
-
-    error.value = fallbackMessage
-    fieldErrors.value = {}
+    applyStoreError(err, fallbackMessage, error, fieldErrors)
   }
 
   function matchesCurrentFilter(compra: Compra): boolean {
@@ -77,7 +65,7 @@ export const useComprasStore = defineStore('compras', () => {
       return false
     }
 
-    const fechaDia = compra.fecha.slice(0, 10)
+    const fechaDia = toLocalDateKey(compra.fecha)
     if (clean.desde && fechaDia < clean.desde) {
       return false
     }

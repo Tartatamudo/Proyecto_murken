@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import ConfirmAnulacionModal from '@/components/ConfirmAnulacionModal.vue'
 import { useToastStore } from '@/stores/toast'
 import { formatCantidad, formatEstadoOperacion, formatFechaHora, formatMoneda } from '@/utils/formatters'
+import { round2 } from '@/utils/numbers'
 import { useVentasStore } from '../store'
 import {
   CAPACIDADES_BARRIL,
@@ -28,11 +30,14 @@ const formPrecioTotal = ref<string>('')
 const formObservacion = ref<string>('')
 const localFormErrors = ref<Record<string, string>>({})
 
-const filterCervezaId = ref<string>('')
-const filterTipoVenta = ref<TipoVenta | ''>('')
-const filterEstado = ref<EstadoVenta | ''>('')
-const filterDesde = ref<string>('')
-const filterHasta = ref<string>('')
+const filterCervezaId = ref<string>(
+  store.filters.cervezaId !== undefined ? String(store.filters.cervezaId) : '',
+)
+const filterTipoVenta = ref<TipoVenta | ''>(store.filters.tipoVenta ?? '')
+const filterEstado = ref<EstadoVenta | ''>(store.filters.estado ?? '')
+const filterDesde = ref<string>(store.filters.desde ?? '')
+const filterHasta = ref<string>(store.filters.hasta ?? '')
+const lastEditedPriceField = ref<'unitario' | 'total'>('unitario')
 
 const anularModalOpen = ref(false)
 const ventaAAnular = ref<Venta | null>(null)
@@ -131,10 +136,6 @@ const cervezaFilterOptions = computed(() => {
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
 })
 
-function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100
-}
-
 function formatTipoVentaLabel(tipo: TipoVenta): string {
   return tipo === 'GRANEL' ? 'Por litros' : 'Por barriles'
 }
@@ -180,10 +181,12 @@ function recalculateTotalFromUnitario(): void {
 }
 
 function handlePrecioUnitarioInput(): void {
+  lastEditedPriceField.value = 'unitario'
   recalculateTotalFromUnitario()
 }
 
 function handlePrecioTotalInput(): void {
+  lastEditedPriceField.value = 'total'
   const qty = getCantidadCalculo()
   const totalRaw = String(formPrecioTotal.value).trim()
   const total = totalRaw === '' ? Number.NaN : Number(totalRaw)
@@ -193,7 +196,20 @@ function handlePrecioTotalInput(): void {
 }
 
 function handleCantidadChange(): void {
-  recalculateTotalFromUnitario()
+  const qty = getCantidadCalculo()
+  if (!Number.isFinite(qty) || qty <= 0) {
+    return
+  }
+  const unitRaw = String(formPrecioUnitario.value).trim()
+  const totalRaw = String(formPrecioTotal.value).trim()
+  const unit = unitRaw === '' ? Number.NaN : Number(unitRaw)
+  const total = totalRaw === '' ? Number.NaN : Number(totalRaw)
+
+  if (Number.isFinite(unit) && unit >= 0) {
+    formPrecioTotal.value = String(round2(qty * unit))
+  } else if (Number.isFinite(total) && total >= 0) {
+    formPrecioUnitario.value = String(round2(total / qty))
+  }
 }
 
 function handleTipoVentaChange(nextTipo: TipoVenta): void {
@@ -266,6 +282,7 @@ function resetCreateForm(): void {
 }
 
 async function handleCreateSubmit(): Promise<void> {
+  if (store.saving) return
   errorScope.value = 'create'
   store.clearErrors()
 
@@ -965,94 +982,28 @@ onMounted(() => {
       </div>
     </section>
 
-    <div
-      v-if="anularModalOpen && ventaAAnular"
-      data-testid="anular-modal"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="anular-modal-title"
-    >
-      <div class="w-full max-w-md rounded-xl border border-stone-200 bg-white p-6 shadow-lg">
-        <div class="flex items-start justify-between gap-4">
-          <div>
-            <h3 id="anular-modal-title" class="text-base font-semibold text-stone-900">
-              Anular venta #{{ ventaAAnular.id }}
-            </h3>
-            <p class="mt-1 text-xs text-stone-500">
-              Se repondrá esta venta en tu inventario:
-              <span class="font-medium text-stone-800">{{ ventaAAnular.cervezaNombre }}</span>
-              (<template v-if="ventaAAnular.tipoVenta === 'GRANEL'"
-                ><span class="tabular-nums">{{ formatCantidad(ventaAAnular.litros) }} L</span> a granel</template
-              ><template v-else
-                >{{ ventaAAnular.cantidadBarriles }} barril(es) de
-                {{ ventaAAnular.capacidadBarrilLitros }} L</template
-              >).
-            </p>
-          </div>
-          <button
-            type="button"
-            class="rounded-md p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-600"
-            aria-label="Cerrar modal"
-            @click="closeAnularModal"
-          >
-            ✕
-          </button>
-        </div>
-
-        <p
-          v-if="errorScope === 'anular' && store.error"
-          data-testid="anular-modal-error"
-          role="alert"
-          class="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
-        >
-          {{ store.error }}
-        </p>
-
-        <form class="mt-4 space-y-4" novalidate @submit.prevent="handleAnularSubmit">
-          <div>
-            <label for="venta-motivo-anulacion" class="block text-xs font-medium text-stone-700">
-              Motivo de anulación
-            </label>
-            <textarea
-              id="venta-motivo-anulacion"
-              v-model="formMotivoAnulacion"
-              rows="3"
-              maxlength="255"
-              required
-              data-testid="input-motivo"
-              placeholder="Ej. Error de digitación en cantidad o modalidad"
-              class="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-900 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200"
-            />
-            <p
-              v-if="getAnularFieldError('motivo')"
-              data-testid="error-motivo"
-              class="mt-1 text-xs text-red-600"
-            >
-              {{ getAnularFieldError('motivo') }}
-            </p>
-          </div>
-
-          <div class="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              data-testid="cancel-anular-btn"
-              class="rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
-              @click="closeAnularModal"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              data-testid="confirm-anular-btn"
-              :disabled="store.saving"
-              class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {{ store.saving ? 'Anulando...' : 'Confirmar anulación' }}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <ConfirmAnulacionModal
+      v-model:motivo="formMotivoAnulacion"
+      :open="anularModalOpen && ventaAAnular !== null"
+      :title="ventaAAnular ? `Anular venta #${ventaAAnular.id}` : 'Anular venta'"
+      :subtitle="
+        ventaAAnular
+          ? ventaAAnular.tipoVenta === 'GRANEL'
+            ? `Se repondrá esta venta en tu inventario: ${ventaAAnular.cervezaNombre} (${formatCantidad(ventaAAnular.litros)} L a granel).`
+            : `Se repondrá esta venta en tu inventario: ${ventaAAnular.cervezaNombre} (${ventaAAnular.cantidadBarriles} barril(es) de ${ventaAAnular.capacidadBarrilLitros} L).`
+          : undefined
+      "
+      :modal-error="errorScope === 'anular' ? store.error : null"
+      :motivo-error="getAnularFieldError('motivo')"
+      :saving="store.saving"
+      placeholder="Ej. Error de digitación en cantidad o modalidad"
+      motivo-test-id="input-motivo"
+      error-test-id="error-motivo"
+      cancel-test-id="cancel-anular-btn"
+      submit-test-id="confirm-anular-btn"
+      input-id="venta-motivo-anulacion"
+      @cancel="closeAnularModal"
+      @confirm="handleAnularSubmit"
+    />
   </div>
 </template>

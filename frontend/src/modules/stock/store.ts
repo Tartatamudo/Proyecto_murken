@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { ApiError } from '@/api/client'
+import { isAbortError } from '@/api/client'
+import { extractErrorMessage } from '@/utils/errors'
+import { getLitrosEquivalentes } from '@/utils/numbers'
 import * as stockApi from './api'
 import {
   CAPACIDADES_BARRIL,
@@ -48,6 +50,7 @@ export const useStockStore = defineStore('stock', () => {
   const filters = ref<StockFilter>(createDefaultFilters())
 
   let pendingLoads = 0
+  let globalController: AbortController | null = null
 
   const totalInsumosEnAlerta = computed(
     () => insumos.value.filter((item) => item.enAlerta).length,
@@ -62,11 +65,7 @@ export const useStockStore = defineStore('stock', () => {
   )
 
   const totalLitrosEnBarriles = computed(() =>
-    barriles.value.reduce(
-      (acc, item) =>
-        acc + Number(item.litrosEquivalentes ?? item.capacidadLitros * item.cantidadLlenos),
-      0,
-    ),
+    barriles.value.reduce((acc, item) => acc + getLitrosEquivalentes(item), 0),
   )
 
   function startLoading(): void {
@@ -80,17 +79,7 @@ export const useStockStore = defineStore('stock', () => {
   }
 
   function applyError(err: unknown, fallbackMessage: string): void {
-    if (err instanceof ApiError) {
-      error.value = err.problem?.detail || err.problem?.title || err.message
-      return
-    }
-
-    if (err instanceof Error) {
-      error.value = err.message
-      return
-    }
-
-    error.value = fallbackMessage
+    error.value = extractErrorMessage(err, fallbackMessage)
   }
 
   function mergeFilters(nextFilters?: Partial<StockFilter>): void {
@@ -101,16 +90,24 @@ export const useStockStore = defineStore('stock', () => {
 
   async function fetchStockGlobal(nextFilters?: Partial<StockFilter>): Promise<void> {
     mergeFilters(nextFilters)
+    globalController?.abort()
+    const controller = new AbortController()
+    globalController = controller
     startLoading()
     error.value = null
     try {
-      const data = await stockApi.getStockGlobal(filters.value)
+      const data = await stockApi.getStockGlobal(filters.value, controller.signal)
+      if (controller !== globalController) return
       insumos.value = data.insumos
       cervezas.value = data.cervezas
       barriles.value = data.barriles
     } catch (err) {
+      if (isAbortError(err)) return
       applyError(err, 'No fue posible consultar el stock global')
     } finally {
+      if (controller === globalController) {
+        globalController = null
+      }
       stopLoading()
     }
   }

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { ApiError } from '@/api/client'
+import { applyStoreError } from '@/utils/errors'
 import * as recetasApi from './api'
 import type {
   CervezaOption,
@@ -30,20 +30,7 @@ export const useRecetasStore = defineStore('recetas', () => {
   }
 
   function applyError(err: unknown, fallbackMessage: string): void {
-    if (err instanceof ApiError) {
-      error.value = err.problem?.detail || err.problem?.title || err.message
-      fieldErrors.value = err.problem?.errors ? { ...err.problem.errors } : {}
-      return
-    }
-
-    if (err instanceof Error) {
-      error.value = err.message
-      fieldErrors.value = {}
-      return
-    }
-
-    error.value = fallbackMessage
-    fieldErrors.value = {}
+    applyStoreError(err, fallbackMessage, error, fieldErrors)
   }
 
   function buildFilter(): RecetasFilter {

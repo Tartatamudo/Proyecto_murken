@@ -154,12 +154,12 @@ describe('KardexView', () => {
 
     const wrapper = mountView()
     await flushPromises()
-    expect(fetchSpy).toHaveBeenCalledWith({}, 0, 25)
+    expect(fetchSpy).toHaveBeenCalledWith({}, 0, 25, expect.any(AbortSignal))
 
     await wrapper.get('[data-testid="filter-origen-tipo"]').setValue('PRODUCCION')
     await flushPromises()
 
-    expect(fetchSpy).toHaveBeenLastCalledWith({ origenTipo: 'PRODUCCION' }, 0, 25)
+    expect(fetchSpy).toHaveBeenLastCalledWith({ origenTipo: 'PRODUCCION' }, 0, 25, expect.any(AbortSignal))
     expect(wrapper.get('[data-testid="kardex-table"]').text()).toContain('Producción')
     expect(wrapper.get('[data-testid="kardex-table"]').text()).toContain('#7')
     expect(wrapper.get('[data-testid="item-tipo-badge-9"]').text()).toBe('Cerveza')
@@ -173,7 +173,7 @@ describe('KardexView', () => {
 
     await wrapper.get('[data-testid="filter-item-tipo"]').setValue('BARRIL')
     await flushPromises()
-    expect(fetchSpy).toHaveBeenLastCalledWith({ itemTipo: 'BARRIL' }, 0, 25)
+    expect(fetchSpy).toHaveBeenLastCalledWith({ itemTipo: 'BARRIL' }, 0, 25, expect.any(AbortSignal))
 
     await wrapper.get('[data-testid="filter-tipo-movimiento"]').setValue('SALIDA')
     await flushPromises()
@@ -181,6 +181,7 @@ describe('KardexView', () => {
       { itemTipo: 'BARRIL', tipoMovimiento: 'SALIDA' },
       0,
       25,
+      expect.any(AbortSignal),
     )
 
     await wrapper.get('[data-testid="filter-capacidad-barril"]').setValue('30')
@@ -189,6 +190,7 @@ describe('KardexView', () => {
       { itemTipo: 'BARRIL', tipoMovimiento: 'SALIDA', capacidadBarrilLitros: 30 },
       0,
       25,
+      expect.any(AbortSignal),
     )
 
     await wrapper.get('[data-testid="filter-desde"]').setValue('2026-11-01')
@@ -202,6 +204,7 @@ describe('KardexView', () => {
       },
       0,
       25,
+      expect.any(AbortSignal),
     )
 
     await wrapper.get('[data-testid="filter-hasta"]').setValue('2026-11-30')
@@ -216,11 +219,12 @@ describe('KardexView', () => {
       },
       0,
       25,
+      expect.any(AbortSignal),
     )
 
     await wrapper.get('[data-testid="clear-filters-btn"]').trigger('click')
     await flushPromises()
-    expect(fetchSpy).toHaveBeenLastCalledWith({}, 0, 25)
+    expect(fetchSpy).toHaveBeenLastCalledWith({}, 0, 25, expect.any(AbortSignal))
     expect((wrapper.get('[data-testid="filter-item-tipo"]').element as HTMLSelectElement).value).toBe('')
     expect((wrapper.get('[data-testid="filter-desde"]').element as HTMLInputElement).value).toBe('')
   })
@@ -272,7 +276,7 @@ describe('KardexView', () => {
     await wrapper.get('[data-testid="next-page-btn"]').trigger('click')
     await flushPromises()
 
-    expect(fetchSpy).toHaveBeenLastCalledWith({}, 1, 25)
+    expect(fetchSpy).toHaveBeenLastCalledWith({}, 1, 25, expect.any(AbortSignal))
     expect(wrapper.get('[data-testid="page-indicator"]').text()).toBe('Página 2 de 2')
     expect(wrapper.get('[data-testid="kardex-table"]').text()).toContain('Página 2 Item')
     expect((wrapper.get('[data-testid="prev-page-btn"]').element as HTMLButtonElement).disabled).toBe(false)
@@ -281,7 +285,7 @@ describe('KardexView', () => {
     await wrapper.get('[data-testid="prev-page-btn"]').trigger('click')
     await flushPromises()
 
-    expect(fetchSpy).toHaveBeenLastCalledWith({}, 0, 25)
+    expect(fetchSpy).toHaveBeenLastCalledWith({}, 0, 25, expect.any(AbortSignal))
     expect(wrapper.get('[data-testid="page-indicator"]').text()).toBe('Página 1 de 2')
   })
 
