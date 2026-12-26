@@ -1,6 +1,5 @@
 package com.murken.erp.compras.service;
 
-import com.murken.erp.alertas.service.AlertaService;
 import com.murken.erp.compras.domain.Compra;
 import com.murken.erp.compras.domain.CompraNotFoundException;
 import com.murken.erp.compras.domain.CompraYaAnuladaException;
@@ -15,6 +14,7 @@ import com.murken.erp.insumos.dto.InsumoResponse;
 import com.murken.erp.insumos.service.InsumoService;
 import com.murken.erp.kardex.domain.OrigenMovimientoKardex;
 import com.murken.erp.kardex.service.KardexService;
+import com.murken.erp.shared.CurrentActorProvider;
 import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -40,18 +40,18 @@ public class CompraService {
     private final CompraRepository compraRepository;
     private final InsumoService insumoService;
     private final KardexService kardexService;
-    private final AlertaService alertaService;
+    private final CurrentActorProvider currentActorProvider;
 
     public CompraService(
             CompraRepository compraRepository,
             InsumoService insumoService,
             KardexService kardexService,
-            AlertaService alertaService
+            CurrentActorProvider currentActorProvider
     ) {
         this.compraRepository = compraRepository;
         this.insumoService = insumoService;
         this.kardexService = kardexService;
-        this.alertaService = alertaService;
+        this.currentActorProvider = currentActorProvider;
     }
 
     public List<CompraResponse> listar(
@@ -116,7 +116,7 @@ public class CompraService {
     public CompraResponse registrar(CompraRequest request) {
         validarCostoTotal(request);
 
-        InsumoResponse insumo = insumoService.obtenerPorId(request.insumoId());
+        InsumoResponse insumo = insumoService.obtenerBloqueado(request.insumoId());
         if (!insumo.activo()) {
             throw new InsumoInactivoCompraException(insumo.id(), insumo.nombre());
         }
@@ -130,6 +130,7 @@ public class CompraService {
                 request.costoTotal(),
                 request.observacion()
         );
+        nuevaCompra.setCreatedBy(currentActorProvider.currentActor());
         Compra guardada = compraRepository.saveAndFlush(nuevaCompra);
 
         String descripcion = construirDescripcionCompra(guardada, actualizado);
@@ -141,8 +142,6 @@ public class CompraService {
                 actualizado.stockActual(),
                 descripcion
         );
-
-        alertaService.evaluarInsumo(insumo.id());
 
         return CompraResponse.from(
                 guardada,
@@ -164,6 +163,7 @@ public class CompraService {
         InsumoResponse actualizado = insumoService.descontarStock(compra.getInsumoId(), compra.getCantidad());
 
         compra.anular(request.motivo().trim(), OffsetDateTime.now(ZoneOffset.UTC));
+        compra.setAnuladoPor(currentActorProvider.currentActor());
         Compra anulada = compraRepository.saveAndFlush(compra);
 
         String descripcion = construirDescripcionAnulacion(anulada);
@@ -175,8 +175,6 @@ public class CompraService {
                 actualizado.stockActual(),
                 descripcion
         );
-
-        alertaService.evaluarInsumo(anulada.getInsumoId());
 
         return CompraResponse.from(
                 anulada,

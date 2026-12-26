@@ -111,7 +111,7 @@ class AlertaControllerTest {
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].estado").value("RESUELTA"))
                 .andExpect(jsonPath("$[0].resueltaEn").value(notNullValue()))
-                .andExpect(jsonPath("$[0].stockActualMomento").value(25.0))
+                .andExpect(jsonPath("$[0].stockActualMomento").value(0.0))
                 .andExpect(jsonPath("$[0].stockMinimoMomento").value(20.0));
 
         mockMvc.perform(get("/api/alertas").param("estado", "TODAS"))

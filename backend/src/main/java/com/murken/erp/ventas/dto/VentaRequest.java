@@ -3,6 +3,7 @@ package com.murken.erp.ventas.dto;
 import com.murken.erp.ventas.domain.TipoVenta;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
@@ -19,6 +20,7 @@ public record VentaRequest(
 
         Integer capacidadBarrilLitros,
 
+        @Max(value = 10000, message = "La cantidad de barriles no puede superar 10000")
         Integer cantidadBarriles,
 
         @NotNull(message = "El precio unitario es obligatorio")

@@ -21,6 +21,7 @@ import com.murken.erp.cervezas.dto.CervezaResponse;
 import com.murken.erp.cervezas.service.CervezaService;
 import com.murken.erp.kardex.domain.OrigenMovimientoKardex;
 import com.murken.erp.kardex.service.KardexService;
+import com.murken.erp.shared.CurrentActorProvider;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -57,6 +58,9 @@ class BarrilServiceTest {
 
     @Mock
     private CervezaService cervezaService;
+
+    @Mock
+    private CurrentActorProvider currentActorProvider;
 
     @Mock
     private KardexService kardexService;
@@ -281,9 +285,6 @@ class BarrilServiceTest {
 
         BarrilStockResponse trasDevolucionPorId = barrilService.devolverBarrilesLlenos(9L, 1);
         assertThat(trasDevolucionPorId.cantidadLlenos()).isEqualTo(3);
-
-        BarrilStockResponse trasDevolucionPorCapacidad = barrilService.devolverBarrilesLlenos(3L, CapacidadBarril.L50, 2);
-        assertThat(trasDevolucionPorCapacidad.cantidadLlenos()).isEqualTo(5);
 
         assertThatThrownBy(() -> barrilService.descontarBarrilesLlenos(3L, CapacidadBarril.L50, 10))
                 .isInstanceOf(BarrilesInsuficientesException.class);

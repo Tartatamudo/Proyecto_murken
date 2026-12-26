@@ -11,6 +11,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
@@ -41,6 +42,10 @@ public class Receta {
 
     @Column(name = "activa", nullable = false)
     private boolean activa = true;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version = 0L;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
@@ -192,6 +197,10 @@ public class Receta {
 
     public boolean isActiva() {
         return activa;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 
     public OffsetDateTime getCreatedAt() {

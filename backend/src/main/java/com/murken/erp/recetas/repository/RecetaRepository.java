@@ -1,10 +1,14 @@
 package com.murken.erp.recetas.repository;
 
 import com.murken.erp.recetas.domain.Receta;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Repositorio interno del módulo {@code recetas}.
@@ -27,7 +31,13 @@ public interface RecetaRepository extends JpaRepository<Receta, Long> {
     @EntityGraph(attributePaths = "insumos")
     Optional<Receta> findWithInsumosById(Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Receta r WHERE r.id = :id")
+    Optional<Receta> findByIdForUpdate(@Param("id") Long id);
+
     boolean existsByNombreIgnoreCase(String nombre);
 
     boolean existsByNombreIgnoreCaseAndIdNot(String nombre, Long id);
+
+    boolean existsByInsumos_InsumoId(Long insumoId);
 }

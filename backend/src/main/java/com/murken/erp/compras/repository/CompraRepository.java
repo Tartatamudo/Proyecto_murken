@@ -14,4 +14,6 @@ public interface CompraRepository extends JpaRepository<Compra, Long>, JpaSpecif
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM Compra c WHERE c.id = :id")
     Optional<Compra> findByIdForUpdate(@Param("id") Long id);
+
+    boolean existsByInsumoId(Long insumoId);
 }

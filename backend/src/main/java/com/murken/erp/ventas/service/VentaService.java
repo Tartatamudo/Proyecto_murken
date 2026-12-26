@@ -7,6 +7,7 @@ import com.murken.erp.cervezas.dto.CervezaResponse;
 import com.murken.erp.cervezas.service.CervezaService;
 import com.murken.erp.kardex.domain.OrigenMovimientoKardex;
 import com.murken.erp.kardex.service.KardexService;
+import com.murken.erp.shared.CurrentActorProvider;
 import com.murken.erp.ventas.domain.CervezaInactivaVentaException;
 import com.murken.erp.ventas.domain.EstadoVenta;
 import com.murken.erp.ventas.domain.PrecioTotalInconsistenteException;
@@ -43,17 +44,20 @@ public class VentaService {
     private final CervezaService cervezaService;
     private final BarrilService barrilService;
     private final KardexService kardexService;
+    private final CurrentActorProvider currentActorProvider;
 
     public VentaService(
             VentaRepository ventaRepository,
             CervezaService cervezaService,
             BarrilService barrilService,
-            KardexService kardexService
+            KardexService kardexService,
+            CurrentActorProvider currentActorProvider
     ) {
         this.ventaRepository = ventaRepository;
         this.cervezaService = cervezaService;
         this.barrilService = barrilService;
         this.kardexService = kardexService;
+        this.currentActorProvider = currentActorProvider;
     }
 
     public List<VentaResponse> listar(
@@ -113,7 +117,7 @@ public class VentaService {
         Objects.requireNonNull(request, "La solicitud de venta es obligatoria");
         validarRequestBasico(request);
 
-        CervezaResponse cerveza = cervezaService.obtenerPorId(request.cervezaId());
+        CervezaResponse cerveza = cervezaService.obtenerBloqueada(request.cervezaId());
         if (!cerveza.activo()) {
             throw new CervezaInactivaVentaException(cerveza.id(), cerveza.nombre());
         }
@@ -135,6 +139,7 @@ public class VentaService {
                 .orElseThrow(() -> new VentaNotFoundException(id));
 
         venta.anular(request.motivo(), OffsetDateTime.now(ZoneOffset.UTC));
+        venta.setAnuladoPor(currentActorProvider.currentActor());
         Venta anulada = ventaRepository.saveAndFlush(venta);
 
         if (anulada.getTipoVenta() == TipoVenta.GRANEL) {
@@ -179,6 +184,7 @@ public class VentaService {
                 request.precioTotal(),
                 request.observacion()
         );
+        nuevaVenta.setCreatedBy(currentActorProvider.currentActor());
         Venta guardada = ventaRepository.saveAndFlush(nuevaVenta);
 
         kardexService.registrarSalidaCerveza(
@@ -216,6 +222,7 @@ public class VentaService {
                 request.precioTotal(),
                 request.observacion()
         );
+        nuevaVenta.setCreatedBy(currentActorProvider.currentActor());
         Venta guardada = ventaRepository.saveAndFlush(nuevaVenta);
 
         kardexService.registrarSalidaBarril(
@@ -262,12 +269,18 @@ public class VentaService {
             return;
         }
 
+        if (request.litros() != null) {
+            throw new IllegalArgumentException("En modalidad BARRIL no se debe indicar litros");
+        }
         if (request.capacidadBarrilLitros() == null) {
             throw new IllegalArgumentException("La capacidad de barril es obligatoria para ventas en modalidad BARRIL");
         }
         CapacidadBarril.fromLitros(request.capacidadBarrilLitros());
         if (request.cantidadBarriles() == null || request.cantidadBarriles() < 1) {
             throw new IllegalArgumentException("La cantidad de barriles debe ser mayor o igual a 1");
+        }
+        if (request.cantidadBarriles() > 10000) {
+            throw new IllegalArgumentException("La cantidad de barriles no puede superar 10000");
         }
         BigDecimal esperado = BigDecimal.valueOf(request.cantidadBarriles())
                 .multiply(request.precioUnitario().setScale(2, RoundingMode.HALF_UP))

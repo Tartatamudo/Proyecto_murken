@@ -125,7 +125,7 @@ class RecetaServiceTest {
                 )
         );
 
-        when(recetaRepository.findWithInsumosById(7L)).thenReturn(Optional.of(existente));
+        when(recetaRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(existente));
         when(recetaRepository.existsByNombreIgnoreCaseAndIdNot("Receta Actualizada", 7L)).thenReturn(false);
         when(cervezaService.obtenerPorId(11L)).thenReturn(cerveza(11L, "Murken Amber"));
         when(insumoService.obtenerPorId(1L)).thenReturn(insumo(1L, "Malta Pale", UnidadMedida.KG));
@@ -272,7 +272,7 @@ class RecetaServiceTest {
         assertThat(filtradas.get(0).nombre()).isEqualTo("IPA Tropical");
         assertThat(filtradas.get(0).cervezaNombre()).isEqualTo("Murken IPA");
 
-        when(recetaRepository.findWithInsumosById(1L)).thenReturn(Optional.of(r1));
+        when(recetaRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(r1));
         when(recetaRepository.saveAndFlush(r1)).thenReturn(r1);
         when(cervezaService.obtenerPorId(10L)).thenReturn(cerveza(10L, "Murken IPA"));
 

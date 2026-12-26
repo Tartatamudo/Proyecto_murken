@@ -47,3 +47,10 @@ La vista `/barriles` SHALL presentar en escritorio el formulario de embarrilado 
 #### Scenario: Reutilización del modal de anulación con teclado
 - **WHEN** el usuario abre el modal de anulación en `/barriles` y presiona `Escape`
 - **THEN** el modal se cierra sin ejecutar la anulación
+
+### Requirement: Consulta individual de embarrilado y cota de cantidad
+El módulo `barriles` SHALL exponer `GET /api/barriles/embarrilados/{id}` (alineado con el header `Location` de `POST /api/barriles/embarrilar`), acotar `cantidadBarriles` a `@Max(10000)` y registrar `created_by` y `anulado_por`.
+
+#### Scenario: Consulta del embarrilado recién creado vía Location
+- **WHEN** el cliente crea un embarrilado y realiza `GET /api/barriles/embarrilados/{id}`
+- **THEN** el sistema responde HTTP `200 OK` con el detalle del embarrilado, o `404 Not Found` si no existe

@@ -89,9 +89,20 @@ public class RecetaService {
         return RecetaResponse.from(receta, cerveza.nombre(), insumosPorId);
     }
 
+    @Transactional
+    public RecetaProduccionDto obtenerRecetaParaProduccionBloqueada(Long recetaId) {
+        Receta receta = recetaRepository.findByIdForUpdate(recetaId)
+                .orElseThrow(() -> new RecetaNotFoundException(recetaId));
+        return construirRecetaProduccionDto(receta);
+    }
+
     public RecetaProduccionDto obtenerRecetaParaProduccion(Long recetaId) {
         Receta receta = recetaRepository.findWithInsumosById(recetaId)
                 .orElseThrow(() -> new RecetaNotFoundException(recetaId));
+        return construirRecetaProduccionDto(receta);
+    }
+
+    private RecetaProduccionDto construirRecetaProduccionDto(Receta receta) {
         CervezaResponse cerveza = cervezaService.obtenerPorId(receta.getCervezaId());
         Map<Long, InsumoResponse> insumosPorId = cargarInsumosPorId(receta);
 
@@ -134,7 +145,10 @@ public class RecetaService {
         }
 
         CervezaResponse cerveza = cervezaService.obtenerPorId(request.cervezaId());
-        Map<Long, InsumoResponse> insumosPorId = validarYObtenerInsumos(insumosPorCantidad.keySet());
+        if (!cerveza.activo()) {
+            throw new IllegalArgumentException("La cerveza seleccionada se encuentra inactiva: " + cerveza.nombre());
+        }
+        Map<Long, InsumoResponse> insumosPorId = validarYObtenerInsumosActivos(insumosPorCantidad.keySet());
 
         Receta nueva = new Receta(
                 nombreNormalizado,
@@ -151,7 +165,7 @@ public class RecetaService {
         if (request == null) {
             throw new IllegalArgumentException("La solicitud de receta es obligatoria");
         }
-        Receta receta = recetaRepository.findWithInsumosById(id)
+        Receta receta = recetaRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new RecetaNotFoundException(id));
 
         String nombreNormalizado = normalizarNombre(request.nombre());
@@ -162,7 +176,10 @@ public class RecetaService {
         }
 
         CervezaResponse cerveza = cervezaService.obtenerPorId(request.cervezaId());
-        Map<Long, InsumoResponse> insumosPorId = validarYObtenerInsumos(insumosPorCantidad.keySet());
+        if (!cerveza.activo()) {
+            throw new IllegalArgumentException("La cerveza seleccionada se encuentra inactiva: " + cerveza.nombre());
+        }
+        Map<Long, InsumoResponse> insumosPorId = validarYObtenerInsumosActivos(insumosPorCantidad.keySet());
 
         receta.actualizarMetadatos(nombreNormalizado, cerveza.id(), request.litrosRendimiento());
         receta.reemplazarInsumos(insumosPorCantidad);
@@ -172,7 +189,7 @@ public class RecetaService {
 
     @Transactional
     public RecetaResponse cambiarEstado(Long id, boolean activa) {
-        Receta receta = recetaRepository.findWithInsumosById(id)
+        Receta receta = recetaRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new RecetaNotFoundException(id));
         receta.cambiarEstado(activa);
         Receta guardada = recetaRepository.saveAndFlush(receta);
@@ -192,10 +209,13 @@ public class RecetaService {
         return insumosPorId;
     }
 
-    private Map<Long, InsumoResponse> validarYObtenerInsumos(Iterable<Long> insumoIds) {
+    private Map<Long, InsumoResponse> validarYObtenerInsumosActivos(Iterable<Long> insumoIds) {
         Map<Long, InsumoResponse> insumosPorId = new LinkedHashMap<>();
         for (Long insumoId : insumoIds) {
             InsumoResponse insumo = insumoService.obtenerPorId(insumoId);
+            if (!insumo.activo()) {
+                throw new IllegalArgumentException("El insumo seleccionado se encuentra inactivo: " + insumo.nombre());
+            }
             insumosPorId.put(insumoId, insumo);
         }
         return insumosPorId;

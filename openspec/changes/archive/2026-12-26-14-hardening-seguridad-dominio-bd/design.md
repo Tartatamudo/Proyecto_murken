@@ -5,10 +5,13 @@
 Sin modificar `V1__init.sql`, `V2__core_schema.sql` ni `V3__hardening_alertas_check.sql`. Compatible con PostgreSQL 17 y H2 (`MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE`):
 
 ```sql
--- Unicidad case-insensitive en catálogos
-CREATE UNIQUE INDEX uq_insumos_nombre_lower ON insumos (LOWER(nombre));
-CREATE UNIQUE INDEX uq_cervezas_nombre_lower ON cervezas (LOWER(nombre));
-CREATE UNIQUE INDEX uq_recetas_nombre_lower ON recetas (LOWER(nombre));
+-- Unicidad case-insensitive en catálogos (compatible con PostgreSQL 17 y H2 2.5)
+ALTER TABLE insumos ADD COLUMN nombre_normalizado VARCHAR(120) GENERATED ALWAYS AS (LOWER(nombre)) STORED;
+ALTER TABLE insumos ADD CONSTRAINT uq_insumos_nombre_lower UNIQUE (nombre_normalizado);
+ALTER TABLE cervezas ADD COLUMN nombre_normalizado VARCHAR(120) GENERATED ALWAYS AS (LOWER(nombre)) STORED;
+ALTER TABLE cervezas ADD CONSTRAINT uq_cervezas_nombre_lower UNIQUE (nombre_normalizado);
+ALTER TABLE recetas ADD COLUMN nombre_normalizado VARCHAR(120) GENERATED ALWAYS AS (LOWER(nombre)) STORED;
+ALTER TABLE recetas ADD CONSTRAINT uq_recetas_nombre_lower UNIQUE (nombre_normalizado);
 
 -- Índices en columnas FK sin índice
 CREATE INDEX idx_compras_insumo_id ON compras (insumo_id);

@@ -35,8 +35,18 @@ public class AlertaService {
     @Transactional(propagation = Propagation.REQUIRED)
     public void evaluarInsumo(Long insumoId) {
         InsumoResponse insumo = insumoService.obtenerPorId(insumoId);
-        boolean enAlerta = insumo.stockActual().compareTo(insumo.stockMinimo()) <= 0;
         Optional<AlertaStock> activa = alertaRepository.findByActivaInsumoId(insumoId);
+
+        if (!insumo.activo()) {
+            if (activa.isPresent()) {
+                AlertaStock alerta = activa.get();
+                alerta.resolver(OffsetDateTime.now(ZoneOffset.UTC));
+                alertaRepository.saveAndFlush(alerta);
+            }
+            return;
+        }
+
+        boolean enAlerta = insumo.stockActual().compareTo(insumo.stockMinimo()) <= 0;
 
         if (enAlerta) {
             if (activa.isPresent()) {
@@ -52,7 +62,7 @@ public class AlertaService {
 
         if (activa.isPresent()) {
             AlertaStock alerta = activa.get();
-            alerta.resolver(insumo.stockActual(), insumo.stockMinimo(), OffsetDateTime.now(ZoneOffset.UTC));
+            alerta.resolver(OffsetDateTime.now(ZoneOffset.UTC));
             alertaRepository.saveAndFlush(alerta);
         }
     }

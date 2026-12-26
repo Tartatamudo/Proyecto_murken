@@ -40,3 +40,10 @@ La vista `/recetas` SHALL permitir agregar y quitar filas de insumos impidiendo 
 #### Scenario: Cierre accesible del modal de receta con Escape
 - **WHEN** el modal de receta está abierto y el usuario presiona `Escape`
 - **THEN** el modal se cierra y devuelve el foco al control que lo abrió
+
+### Requirement: Unicidad case-insensitive y control de concurrencia en recetas
+La tabla `recetas` SHALL imponer un índice único sobre `LOWER(nombre)` y una columna `version` (`@Version`), y las modificaciones concurrentes SHALL protegerse con bloqueo optimista y pesimista (`findByIdForUpdate`).
+
+#### Scenario: Actualización concurrente de la misma receta
+- **WHEN** dos operaciones intentan modificar o preparar la misma receta en paralelo
+- **THEN** se serializa el acceso sin *lost updates* ni estado inconsistente

@@ -233,6 +233,6 @@ class KardexServiceTest {
         assertThatThrownBy(() -> kardexService.consultar(rangoInvalido, 0, 25))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        verify(kardexQueryRepository, never()).buscar(any(), any(Integer.class), any(Integer.class));
+        verify(kardexQueryRepository, never()).buscar(any(), any(), any(Integer.class), any(Integer.class));
     }
 }

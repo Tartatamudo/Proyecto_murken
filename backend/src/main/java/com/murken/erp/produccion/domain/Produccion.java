@@ -46,6 +46,9 @@ public class Produccion {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    @Column(name = "created_by", length = 100, updatable = false)
+    private String createdBy;
+
     @OneToMany(mappedBy = "produccion", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     private List<ProduccionInsumo> insumos = new ArrayList<>();
@@ -136,8 +139,16 @@ public class Produccion {
         return observacion;
     }
 
+    public void setCreatedBy(String createdBy) {
+        this.createdBy = normalizarObservacion(createdBy);
+    }
+
     public OffsetDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public String getCreatedBy() {
+        return createdBy;
     }
 
     public List<ProduccionInsumo> getInsumos() {

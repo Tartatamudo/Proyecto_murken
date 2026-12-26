@@ -4,11 +4,11 @@ import com.murken.erp.insumos.domain.Insumo;
 import com.murken.erp.insumos.domain.InsumoDuplicadoException;
 import com.murken.erp.insumos.domain.InsumoNotFoundException;
 import com.murken.erp.insumos.domain.InsumoStockModificadoEvent;
+import com.murken.erp.insumos.domain.UnidadMedidaInmutableException;
 import com.murken.erp.insumos.dto.InsumoRequest;
 import com.murken.erp.insumos.dto.InsumoResponse;
 import com.murken.erp.insumos.repository.InsumoRepository;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.context.ApplicationEventPublisher;
@@ -21,13 +21,19 @@ public class InsumoService {
 
     private final InsumoRepository insumoRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final EntityManager entityManager;
+    private final List<InsumoEnUsoProvider> enUsoProviders;
 
-    @PersistenceContext
-    private EntityManager entityManager;
-
-    public InsumoService(InsumoRepository insumoRepository, ApplicationEventPublisher eventPublisher) {
+    public InsumoService(
+            InsumoRepository insumoRepository,
+            ApplicationEventPublisher eventPublisher,
+            EntityManager entityManager,
+            List<InsumoEnUsoProvider> enUsoProviders
+    ) {
         this.insumoRepository = insumoRepository;
         this.eventPublisher = eventPublisher;
+        this.entityManager = entityManager;
+        this.enUsoProviders = enUsoProviders != null ? enUsoProviders : List.of();
     }
 
     public List<InsumoResponse> listar(Boolean activo, String q) {
@@ -81,6 +87,19 @@ public class InsumoService {
             throw new InsumoDuplicadoException(nombreNormalizado);
         }
 
+        if (insumo.getUnidadMedida() != request.unidadMedida()) {
+            if (insumo.getStockActual().compareTo(BigDecimal.ZERO) > 0) {
+                throw new UnidadMedidaInmutableException(id, "el insumo posee stock actual mayor a 0");
+            }
+            boolean enUso = enUsoProviders.stream().anyMatch(provider -> provider.estaEnUso(id));
+            if (enUso) {
+                throw new UnidadMedidaInmutableException(
+                        id,
+                        "el insumo ya tiene referencias en compras, recetas o movimientos de Kardex"
+                );
+            }
+        }
+
         insumo.actualizarMetadatos(nombreNormalizado, request.unidadMedida(), request.stockMinimo());
         Insumo guardado = insumoRepository.saveAndFlush(insumo);
         publicarStockModificado(guardado);
@@ -92,6 +111,7 @@ public class InsumoService {
         Insumo insumo = cargarBloqueado(id);
         insumo.cambiarEstado(activo);
         Insumo guardado = insumoRepository.saveAndFlush(insumo);
+        publicarStockModificado(guardado);
         return InsumoResponse.from(guardado);
     }
 
@@ -119,19 +139,13 @@ public class InsumoService {
         Insumo insumo = insumoRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new InsumoNotFoundException(id));
         if (entityManager != null && entityManager.contains(insumo)) {
-            // Si el insumo ya estaba en la caché de primer nivel (p. ej. lectura previa en la misma tx),
-            // refrescar bajo el bloqueo FOR UPDATE garantiza leer el último saldo confirmado en PostgreSQL.
             entityManager.refresh(insumo);
         }
         return insumo;
     }
 
     private void publicarStockModificado(Insumo insumo) {
-        eventPublisher.publishEvent(new InsumoStockModificadoEvent(
-                insumo.getId(),
-                insumo.getStockActual(),
-                insumo.getStockMinimo()
-        ));
+        eventPublisher.publishEvent(new InsumoStockModificadoEvent(insumo.getId()));
     }
 
     private static void validarCantidadPositiva(BigDecimal cantidad, String mensajeError) {

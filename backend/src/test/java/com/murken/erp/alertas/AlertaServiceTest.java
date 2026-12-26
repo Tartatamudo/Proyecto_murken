@@ -53,7 +53,7 @@ class AlertaServiceTest {
         when(alertaRepository.findByActivaInsumoId(2L)).thenReturn(Optional.empty());
 
         alertaService.evaluarInsumo(1L);
-        alertaService.onInsumoStockModificado(new InsumoStockModificadoEvent(2L, new BigDecimal("50.000"), new BigDecimal("50.000")));
+        alertaService.onInsumoStockModificado(new InsumoStockModificadoEvent(2L));
 
         ArgumentCaptor<AlertaStock> captor = ArgumentCaptor.forClass(AlertaStock.class);
         verify(alertaRepository, times(2)).saveAndFlush(captor.capture());
@@ -115,7 +115,7 @@ class AlertaServiceTest {
         assertThat(activaInicial.getEstado()).isEqualTo(EstadoAlerta.RESUELTA);
         assertThat(activaInicial.getActivaInsumoId()).isNull();
         assertThat(activaInicial.getResueltaEn()).isNotNull();
-        assertThat(activaInicial.getStockActualMomento()).isEqualByComparingTo("15.000");
+        assertThat(activaInicial.getStockActualMomento()).isEqualByComparingTo("0.000");
         assertThat(activaInicial.getStockMinimoMomento()).isEqualByComparingTo("10.000");
 
         // Segunda evaluación sin alerta activa no debe persistir nada

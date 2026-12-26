@@ -68,6 +68,12 @@ public class Venta {
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    @Column(name = "created_by", length = 100, updatable = false)
+    private String createdBy;
+
+    @Column(name = "anulado_por", length = 100)
+    private String anuladoPor;
+
     protected Venta() {
     }
 
@@ -268,7 +274,23 @@ public class Venta {
         return motivoAnulacion;
     }
 
+    public void setCreatedBy(String createdBy) {
+        this.createdBy = normalizarTextoOpcional(createdBy, "El actor de creación");
+    }
+
+    public void setAnuladoPor(String anuladoPor) {
+        this.anuladoPor = normalizarTextoOpcional(anuladoPor, "El actor de anulación");
+    }
+
     public OffsetDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public String getCreatedBy() {
+        return createdBy;
+    }
+
+    public String getAnuladoPor() {
+        return anuladoPor;
     }
 }

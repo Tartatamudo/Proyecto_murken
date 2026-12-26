@@ -1,12 +1,12 @@
 package com.murken.erp.produccion.service;
 
-import com.murken.erp.alertas.service.AlertaService;
 import com.murken.erp.cervezas.dto.CervezaResponse;
 import com.murken.erp.cervezas.service.CervezaService;
 import com.murken.erp.insumos.dto.InsumoResponse;
 import com.murken.erp.insumos.service.InsumoService;
 import com.murken.erp.kardex.domain.OrigenMovimientoKardex;
 import com.murken.erp.kardex.service.KardexService;
+import com.murken.erp.shared.CurrentActorProvider;
 import com.murken.erp.produccion.domain.CervezaInactivaProduccionException;
 import com.murken.erp.produccion.domain.InsumosInsuficientesException;
 import com.murken.erp.produccion.domain.Produccion;
@@ -52,7 +52,7 @@ public class ProduccionService {
     private final InsumoService insumoService;
     private final CervezaService cervezaService;
     private final KardexService kardexService;
-    private final AlertaService alertaService;
+    private final CurrentActorProvider currentActorProvider;
 
     public ProduccionService(
             ProduccionRepository produccionRepository,
@@ -60,14 +60,14 @@ public class ProduccionService {
             InsumoService insumoService,
             CervezaService cervezaService,
             KardexService kardexService,
-            AlertaService alertaService
+            CurrentActorProvider currentActorProvider
     ) {
         this.produccionRepository = produccionRepository;
         this.recetaService = recetaService;
         this.insumoService = insumoService;
         this.cervezaService = cervezaService;
         this.kardexService = kardexService;
-        this.alertaService = alertaService;
+        this.currentActorProvider = currentActorProvider;
     }
 
     public List<ProduccionResponse> listar(
@@ -138,13 +138,18 @@ public class ProduccionService {
 
     public PrevisualizacionProduccionResponse previsualizar(Long recetaId) {
         RecetaProduccionDto receta = recetaService.obtenerRecetaParaProduccion(recetaId);
+        CervezaResponse cerveza = cervezaService.obtenerPorId(receta.cervezaId());
         List<RecetaInsumoProduccionDto> ingredientesOrdenados = ordenarIngredientes(receta.insumos());
 
         List<PrevisualizacionInsumoDto> insumosPrev = new ArrayList<>(ingredientesOrdenados.size());
         List<FaltanteInsumoDto> faltantes = new ArrayList<>();
+        boolean todosInsumosActivos = true;
 
         for (RecetaInsumoProduccionDto ing : ingredientesOrdenados) {
             InsumoResponse insumo = insumoService.obtenerPorId(ing.insumoId());
+            if (!insumo.activo()) {
+                todosInsumosActivos = false;
+            }
             BigDecimal requerido = ing.cantidad().setScale(3, RoundingMode.HALF_UP);
             BigDecimal disponible = insumo.stockActual().setScale(3, RoundingMode.HALF_UP);
             BigDecimal diferencia = requerido.subtract(disponible).setScale(3, RoundingMode.HALF_UP);
@@ -173,7 +178,10 @@ public class ProduccionService {
             }
         }
 
-        boolean puedePreparar = receta.activa() && faltantes.isEmpty();
+        boolean puedePreparar = receta.activa()
+                && cerveza.activo()
+                && todosInsumosActivos
+                && faltantes.isEmpty();
         return new PrevisualizacionProduccionResponse(
                 receta.recetaId(),
                 receta.recetaNombre(),
@@ -193,7 +201,7 @@ public class ProduccionService {
             throw new IllegalArgumentException("La receta es obligatoria");
         }
 
-        RecetaProduccionDto receta = recetaService.obtenerRecetaParaProduccion(request.recetaId());
+        RecetaProduccionDto receta = recetaService.obtenerRecetaParaProduccionBloqueada(request.recetaId());
         if (!receta.activa()) {
             throw new RecetaInactivaProduccionException(receta.recetaId(), receta.recetaNombre());
         }
@@ -214,6 +222,11 @@ public class ProduccionService {
 
         for (RecetaInsumoProduccionDto ing : ingredientesOrdenados) {
             InsumoResponse insumo = insumoService.obtenerBloqueado(ing.insumoId());
+            if (!insumo.activo()) {
+                throw new IllegalArgumentException(
+                        "El insumo '" + insumo.nombre() + "' se encuentra inactivo y no puede usarse en producción"
+                );
+            }
             BigDecimal requerido = ing.cantidad().setScale(3, RoundingMode.HALF_UP);
             BigDecimal disponible = insumo.stockActual().setScale(3, RoundingMode.HALF_UP);
             cantidadesRequeridas.put(insumo.id(), requerido);
@@ -243,6 +256,7 @@ public class ProduccionService {
                 request.observacion(),
                 cantidadesRequeridas
         );
+        nuevaProduccion.setCreatedBy(currentActorProvider.currentActor());
         Produccion guardada = produccionRepository.saveAndFlush(nuevaProduccion);
 
         Map<Long, InsumoResponse> insumosActualizadosPorId = new LinkedHashMap<>();
@@ -260,7 +274,6 @@ public class ProduccionService {
                     insumoActualizado.stockActual(),
                     construirDescripcionSalidaInsumo(guardada, receta, insumoActualizado, requerido)
             );
-            alertaService.evaluarInsumo(insumoId);
         }
 
         CervezaResponse cervezaActualizada = cervezaService.aumentarStockLitros(
