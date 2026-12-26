@@ -51,3 +51,10 @@ El esquema de base de datos de `alertas_stock` MUST exigir explícitamente `acti
 #### Scenario: Fallo de refrescarResumen no ensucia la vista de alertas
 - **WHEN** `refrescarResumen()` falla por un error temporal de red
 - **THEN** `alertasStore.error` permanece intacto sin mostrar un banner erróneo en `/alertas`
+
+### Requirement: Integridad numérica y preservación de snapshot en Alertas
+La tabla `alertas_stock` SHALL exigir `CHECK (stock_actual_momento >= 0)` y `CHECK (stock_minimo_momento >= 0)`, no crear alertas para insumos inactivos y preservar el snapshot original al resolver una alerta.
+
+#### Scenario: Resolución de alerta conserva valores del momento de apertura
+- **WHEN** un insumo con alerta `ACTIVA` aumenta su stock por encima del mínimo
+- **THEN** la alerta cambia a `RESUELTA` manteniendo intactos `stock_actual_momento` y `stock_minimo_momento` originales

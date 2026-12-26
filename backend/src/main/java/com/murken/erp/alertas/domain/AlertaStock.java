@@ -87,15 +87,18 @@ public class AlertaStock {
         this.stockMinimoMomento = normalizarCantidad(stockMinimo, "El stock mínimo no puede ser nulo ni negativo");
     }
 
-    public void resolver(BigDecimal stockActual, BigDecimal stockMinimo, OffsetDateTime resueltaEn) {
+    public void resolver(OffsetDateTime resueltaEn) {
         if (this.estado != EstadoAlerta.ACTIVA) {
             throw new IllegalStateException("Solo se puede resolver una alerta activa");
         }
         this.estado = EstadoAlerta.RESUELTA;
         this.activaInsumoId = null;
         this.resueltaEn = (resueltaEn != null) ? resueltaEn : OffsetDateTime.now(ZoneOffset.UTC);
-        this.stockActualMomento = normalizarCantidad(stockActual, "El stock actual no puede ser nulo ni negativo");
-        this.stockMinimoMomento = normalizarCantidad(stockMinimo, "El stock mínimo no puede ser nulo ni negativo");
+    }
+
+    public void resolver(BigDecimal stockActual, BigDecimal stockMinimo, OffsetDateTime resueltaEn) {
+        // Mantiene compatibilidad de firma preservando el snapshot original (stockActualMomento / stockMinimoMomento)
+        resolver(resueltaEn);
     }
 
     private static BigDecimal normalizarCantidad(BigDecimal valor, String mensajeError) {

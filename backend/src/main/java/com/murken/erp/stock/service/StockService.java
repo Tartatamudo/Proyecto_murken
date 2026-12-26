@@ -2,6 +2,7 @@ package com.murken.erp.stock.service;
 
 import com.murken.erp.barriles.domain.CapacidadBarril;
 import com.murken.erp.barriles.service.BarrilService;
+import com.murken.erp.cervezas.dto.CervezaResponse;
 import com.murken.erp.cervezas.service.CervezaService;
 import com.murken.erp.insumos.service.InsumoService;
 import com.murken.erp.stock.dto.StockBarrilItem;
@@ -10,6 +11,8 @@ import com.murken.erp.stock.dto.StockGlobalResponse;
 import com.murken.erp.stock.dto.StockInsumoItem;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,7 +49,7 @@ public class StockService {
         return new StockGlobalResponse(
                 listarInsumos(soloEnAlerta, soloActivos, q),
                 listarCervezas(soloActivos, q),
-                listarBarriles(cervezaId, capacidadLitros, q)
+                listarBarriles(cervezaId, capacidadLitros, q, soloActivos)
         );
     }
 
@@ -71,12 +74,29 @@ public class StockService {
     }
 
     public List<StockBarrilItem> listarBarriles(Long cervezaId, Integer capacidadLitros, String q) {
+        return listarBarriles(cervezaId, capacidadLitros, q, null);
+    }
+
+    public List<StockBarrilItem> listarBarriles(
+            Long cervezaId,
+            Integer capacidadLitros,
+            String q,
+            Boolean soloActivos
+    ) {
         CapacidadBarril capacidad = capacidadLitros != null
                 ? CapacidadBarril.fromLitros(capacidadLitros)
                 : null;
         List<StockBarrilItem> items = barrilService.listarStock(cervezaId, capacidad).stream()
                 .map(StockBarrilItem::from)
                 .toList();
+        if (Boolean.TRUE.equals(soloActivos)) {
+            Set<Long> cervezasActivasIds = cervezaService.listar(Boolean.TRUE, null).stream()
+                    .map(CervezaResponse::id)
+                    .collect(Collectors.toSet());
+            items = items.stream()
+                    .filter(item -> cervezasActivasIds.contains(item.cervezaId()))
+                    .toList();
+        }
         if (q == null || q.isBlank()) {
             return items;
         }

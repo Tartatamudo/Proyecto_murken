@@ -60,6 +60,11 @@ public class BarrilController {
         );
     }
 
+    @GetMapping("/embarrilados/{id}")
+    public EmbarriladoResponse obtenerEmbarrilado(@PathVariable Long id) {
+        return barrilService.obtenerEmbarriladoPorId(id);
+    }
+
     @PostMapping("/embarrilar")
     public ResponseEntity<EmbarriladoResponse> embarrilar(@Valid @RequestBody EmbarrilarRequest request) {
         EmbarriladoResponse creado = barrilService.embarrilar(request);

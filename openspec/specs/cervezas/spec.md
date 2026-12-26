@@ -51,3 +51,10 @@ El módulo `cervezas` MUST adquirir bloqueo exclusivo (`FOR UPDATE`) sobre el re
 #### Scenario: Doble clic en guardar cerveza no duplica la petición
 - **WHEN** el formulario de cerveza se envía mientras `store.saving` es `true`
 - **THEN** el handler aborta inmediatamente sin emitir una segunda petición HTTP
+
+### Requirement: Unicidad case-insensitive en BD para nombres de cervezas
+La tabla `cervezas` SHALL imponer un índice único sobre `LOWER(nombre)`, y cualquier colisión concurrente SHALL responder HTTP `409 Conflict` en formato `ProblemDetail`.
+
+#### Scenario: Alta concurrente de cerveza con nombre duplicado case-insensitive
+- **WHEN** dos solicitudes intentan crear `"Amber Ale"` y `"amber ale"` simultáneamente
+- **THEN** la restricción única impide el duplicado y la solicitud en conflicto recibe HTTP `409 Conflict`

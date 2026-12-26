@@ -19,6 +19,7 @@ import com.murken.erp.cervezas.dto.CervezaResponse;
 import com.murken.erp.cervezas.service.CervezaService;
 import com.murken.erp.kardex.domain.OrigenMovimientoKardex;
 import com.murken.erp.kardex.service.KardexService;
+import com.murken.erp.shared.CurrentActorProvider;
 import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -44,17 +45,20 @@ public class BarrilService {
     private final EmbarriladoRepository embarriladoRepository;
     private final CervezaService cervezaService;
     private final KardexService kardexService;
+    private final CurrentActorProvider currentActorProvider;
 
     public BarrilService(
             BarrilStockRepository barrilStockRepository,
             EmbarriladoRepository embarriladoRepository,
             CervezaService cervezaService,
-            KardexService kardexService
+            KardexService kardexService,
+            CurrentActorProvider currentActorProvider
     ) {
         this.barrilStockRepository = barrilStockRepository;
         this.embarriladoRepository = embarriladoRepository;
         this.cervezaService = cervezaService;
         this.kardexService = kardexService;
+        this.currentActorProvider = currentActorProvider;
     }
 
     public List<BarrilStockResponse> listarStock(Long cervezaId, CapacidadBarril capacidadLitros) {
@@ -120,6 +124,13 @@ public class BarrilService {
                 .toList();
     }
 
+    public EmbarriladoResponse obtenerEmbarriladoPorId(Long id) {
+        Embarrilado embarrilado = embarriladoRepository.findById(id)
+                .orElseThrow(() -> new EmbarriladoNotFoundException(id));
+        CervezaResponse cerveza = cervezaService.obtenerPorId(embarrilado.getCervezaId());
+        return EmbarriladoResponse.from(embarrilado, cerveza.nombre(), null, null);
+    }
+
     @Transactional
     public EmbarriladoResponse embarrilar(EmbarrilarRequest request) {
         Objects.requireNonNull(request, "La solicitud de embarrilado es obligatoria");
@@ -160,6 +171,7 @@ public class BarrilService {
                 litrosTotales,
                 request.observacion()
         );
+        nuevoEmbarrilado.setCreatedBy(currentActorProvider.currentActor());
         Embarrilado guardado = embarriladoRepository.saveAndFlush(nuevoEmbarrilado);
 
         kardexService.registrarSalidaCerveza(
@@ -215,6 +227,7 @@ public class BarrilService {
         );
 
         embarrilado.anular(request.motivo().trim(), OffsetDateTime.now(ZoneOffset.UTC));
+        embarrilado.setAnuladoPor(currentActorProvider.currentActor());
         Embarrilado anulado = embarriladoRepository.saveAndFlush(embarrilado);
 
         kardexService.registrarSalidaBarril(
@@ -288,32 +301,6 @@ public class BarrilService {
         barrilStock.sumarLlenos(cantidadBarriles);
         BarrilStock guardado = barrilStockRepository.saveAndFlush(barrilStock);
         CervezaResponse cerveza = cervezaService.obtenerPorId(guardado.getCervezaId());
-        return BarrilStockResponse.from(guardado, cerveza.nombre());
-    }
-
-    @Transactional
-    public BarrilStockResponse devolverBarrilesLlenos(
-            Long cervezaId,
-            CapacidadBarril capacidadLitros,
-            int cantidadBarriles
-    ) {
-        if (cervezaId == null) {
-            throw new IllegalArgumentException("La cerveza es obligatoria");
-        }
-        if (capacidadLitros == null) {
-            throw new IllegalArgumentException("La capacidad del barril es obligatoria");
-        }
-        if (cantidadBarriles <= 0) {
-            throw new IllegalArgumentException("La cantidad de barriles a devolver debe ser mayor a 0");
-        }
-
-        BarrilStock barrilStock = barrilStockRepository
-                .findByCervezaIdAndCapacidadLitrosForUpdate(cervezaId, capacidadLitros)
-                .orElseThrow(() -> new BarrilStockNotFoundException(cervezaId, capacidadLitros));
-
-        barrilStock.sumarLlenos(cantidadBarriles);
-        BarrilStock guardado = barrilStockRepository.saveAndFlush(barrilStock);
-        CervezaResponse cerveza = cervezaService.obtenerPorId(cervezaId);
         return BarrilStockResponse.from(guardado, cerveza.nombre());
     }
 

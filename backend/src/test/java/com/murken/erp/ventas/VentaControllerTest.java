@@ -173,7 +173,6 @@ class VentaControllerTest {
                 {
                   "cervezaId": %d,
                   "tipoVenta": "BARRIL",
-                  "litros": 12.000,
                   "capacidadBarrilLitros": 30,
                   "cantidadBarriles": 2,
                   "precioUnitario": 85000.00,

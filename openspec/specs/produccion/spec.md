@@ -47,3 +47,10 @@ El tipo `Produccion` SHALL usar únicamente `stockCervezaResultante`, `produccio
 #### Scenario: Cambio de query param recetaId estando ya en Producción
 - **WHEN** el usuario navega a `/produccion?recetaId=<otroId>` sin desmontar la vista
 - **THEN** `ProduccionView.vue` detecta el cambio mediante `watch` y ejecuta la previsualización de la nueva receta
+
+### Requirement: Coherencia de previsualización, bloqueo de receta e integridad en Producción
+El sistema SHALL validar que receta, cerveza e insumos estén activos tanto en `previsualizar()` como en `preparar()`, bloquear la receta en preparación, imponer `UNIQUE (produccion_id, insumo_id)` en BD y registrar `created_by`.
+
+#### Scenario: Previsualización de receta con cerveza inactiva
+- **WHEN** el usuario previsualiza una receta activa cuya cerveza está inactiva
+- **THEN** `puedePreparar` es `false`, coincidiendo con el rechazo de `POST /api/producciones/preparar`

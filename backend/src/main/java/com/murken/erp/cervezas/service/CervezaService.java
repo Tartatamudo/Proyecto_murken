@@ -7,7 +7,6 @@ import com.murken.erp.cervezas.dto.CervezaRequest;
 import com.murken.erp.cervezas.dto.CervezaResponse;
 import com.murken.erp.cervezas.repository.CervezaRepository;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
@@ -19,12 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class CervezaService {
 
     private final CervezaRepository cervezaRepository;
+    private final EntityManager entityManager;
 
-    @PersistenceContext
-    private EntityManager entityManager;
-
-    public CervezaService(CervezaRepository cervezaRepository) {
+    public CervezaService(CervezaRepository cervezaRepository, EntityManager entityManager) {
         this.cervezaRepository = cervezaRepository;
+        this.entityManager = entityManager;
     }
 
     public List<CervezaResponse> listar(Boolean activo, String q) {

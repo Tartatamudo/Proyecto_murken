@@ -1,6 +1,6 @@
 package com.murken.erp.produccion;
 
-import com.murken.erp.alertas.service.AlertaService;
+import com.murken.erp.shared.CurrentActorProvider;
 import com.murken.erp.cervezas.dto.CervezaResponse;
 import com.murken.erp.cervezas.service.CervezaService;
 import com.murken.erp.insumos.domain.UnidadMedida;
@@ -66,7 +66,7 @@ class ProduccionServiceTest {
     private KardexService kardexService;
 
     @Mock
-    private AlertaService alertaService;
+    private CurrentActorProvider currentActorProvider;
 
     @InjectMocks
     private ProduccionService produccionService;
@@ -99,7 +99,7 @@ class ProduccionServiceTest {
         InsumoResponse insumo20Desc = insumo(20L, "Lúpulo Citra", UnidadMedida.G, "50.000", "50.000", true);
         InsumoResponse insumo30Desc = insumo(30L, "Levadura US-05", UnidadMedida.UNIDAD, "3.000", "2.000", true);
 
-        when(recetaService.obtenerRecetaParaProduccion(5L)).thenReturn(receta);
+        when(recetaService.obtenerRecetaParaProduccionBloqueada(5L)).thenReturn(receta);
         when(cervezaService.obtenerBloqueada(2L)).thenReturn(cervezaBloqueada);
         when(insumoService.obtenerBloqueado(10L)).thenReturn(insumo10);
         when(insumoService.obtenerBloqueado(20L)).thenReturn(insumo20);
@@ -141,10 +141,9 @@ class ProduccionServiceTest {
                 cervezaService,
                 insumoService,
                 produccionRepository,
-                kardexService,
-                alertaService
+                kardexService
         );
-        orden.verify(recetaService).obtenerRecetaParaProduccion(5L);
+        orden.verify(recetaService).obtenerRecetaParaProduccionBloqueada(5L);
         orden.verify(cervezaService).obtenerBloqueada(2L);
         orden.verify(insumoService).obtenerBloqueado(10L);
         orden.verify(insumoService).obtenerBloqueado(20L);
@@ -156,21 +155,18 @@ class ProduccionServiceTest {
                 eq(10L), eq(OrigenMovimientoKardex.PRODUCCION), eq(77L),
                 eq(new BigDecimal("25.000")), eq(new BigDecimal("15.000")), anyString()
         );
-        orden.verify(alertaService).evaluarInsumo(10L);
 
         orden.verify(insumoService).descontarStock(20L, new BigDecimal("150.000"));
         orden.verify(kardexService).registrarSalidaInsumo(
                 eq(20L), eq(OrigenMovimientoKardex.PRODUCCION), eq(77L),
                 eq(new BigDecimal("150.000")), eq(new BigDecimal("50.000")), anyString()
         );
-        orden.verify(alertaService).evaluarInsumo(20L);
 
         orden.verify(insumoService).descontarStock(30L, new BigDecimal("2.000"));
         orden.verify(kardexService).registrarSalidaInsumo(
                 eq(30L), eq(OrigenMovimientoKardex.PRODUCCION), eq(77L),
                 eq(new BigDecimal("2.000")), eq(new BigDecimal("3.000")), anyString()
         );
-        orden.verify(alertaService).evaluarInsumo(30L);
 
         orden.verify(cervezaService).aumentarStockLitros(2L, new BigDecimal("100.000"));
         orden.verify(kardexService).registrarEntradaCerveza(
@@ -195,7 +191,7 @@ class ProduccionServiceTest {
                 )
         );
 
-        when(recetaService.obtenerRecetaParaProduccion(5L)).thenReturn(receta);
+        when(recetaService.obtenerRecetaParaProduccionBloqueada(5L)).thenReturn(receta);
         when(cervezaService.obtenerBloqueada(2L)).thenReturn(cerveza(2L, "American IPA", "0.000", true));
         // 10L insuficiente, 20L suficiente, 30L insuficiente
         when(insumoService.obtenerBloqueado(10L))
@@ -227,12 +223,12 @@ class ProduccionServiceTest {
         verify(produccionRepository, never()).save(any());
         verify(insumoService, never()).descontarStock(any(), any());
         verify(cervezaService, never()).aumentarStockLitros(any(), any());
-        verifyNoInteractions(kardexService, alertaService);
+        verifyNoInteractions(kardexService);
     }
 
     @Test
     void prepararRechazaRecetaInactivaCervezaInactivaORecetaInexistenteSinMoverStock() {
-        when(recetaService.obtenerRecetaParaProduccion(999L)).thenThrow(new RecetaNotFoundException(999L));
+        when(recetaService.obtenerRecetaParaProduccionBloqueada(999L)).thenThrow(new RecetaNotFoundException(999L));
         assertThatThrownBy(() -> produccionService.preparar(new PrepararProduccionRequest(999L, null)))
                 .isInstanceOf(RecetaNotFoundException.class);
 
@@ -240,7 +236,7 @@ class ProduccionServiceTest {
                 6L, "Receta Vieja", 2L, "Amber", new BigDecimal("50.000"), false,
                 List.of(new RecetaInsumoProduccionDto(10L, "Malta", "kg", new BigDecimal("10.000")))
         );
-        when(recetaService.obtenerRecetaParaProduccion(6L)).thenReturn(recetaInactiva);
+        when(recetaService.obtenerRecetaParaProduccionBloqueada(6L)).thenReturn(recetaInactiva);
         assertThatThrownBy(() -> produccionService.preparar(new PrepararProduccionRequest(6L, null)))
                 .isInstanceOf(RecetaInactivaProduccionException.class);
 
@@ -248,7 +244,7 @@ class ProduccionServiceTest {
                 7L, "Receta Activa", 3L, "Stout", new BigDecimal("50.000"), true,
                 List.of(new RecetaInsumoProduccionDto(10L, "Malta", "kg", new BigDecimal("10.000")))
         );
-        when(recetaService.obtenerRecetaParaProduccion(7L)).thenReturn(recetaActiva);
+        when(recetaService.obtenerRecetaParaProduccionBloqueada(7L)).thenReturn(recetaActiva);
         when(cervezaService.obtenerBloqueada(3L)).thenReturn(cerveza(3L, "Stout", "0.000", false));
         assertThatThrownBy(() -> produccionService.preparar(new PrepararProduccionRequest(7L, null)))
                 .isInstanceOf(CervezaInactivaProduccionException.class);
@@ -256,7 +252,7 @@ class ProduccionServiceTest {
         verify(insumoService, never()).obtenerBloqueado(any());
         verify(insumoService, never()).descontarStock(any(), any());
         verify(cervezaService, never()).aumentarStockLitros(any(), any());
-        verifyNoInteractions(produccionRepository, kardexService, alertaService);
+        verifyNoInteractions(produccionRepository, kardexService);
     }
 
     @Test
@@ -274,6 +270,7 @@ class ProduccionServiceTest {
                 )
         );
         when(recetaService.obtenerRecetaParaProduccion(5L)).thenReturn(receta);
+        when(cervezaService.obtenerPorId(2L)).thenReturn(cerveza(2L, "American IPA", "0.000", true));
         when(insumoService.obtenerPorId(10L))
                 .thenReturn(insumo(10L, "Malta Pale", UnidadMedida.KG, "10.000", "5.000", true));
         when(insumoService.obtenerPorId(20L))
@@ -301,7 +298,8 @@ class ProduccionServiceTest {
 
         verify(insumoService, never()).obtenerBloqueado(any());
         verify(insumoService, never()).descontarStock(any(), any());
-        verifyNoInteractions(produccionRepository, cervezaService, kardexService, alertaService);
+        verify(cervezaService, never()).obtenerBloqueada(any());
+        verifyNoInteractions(produccionRepository, kardexService);
     }
 
     @Test

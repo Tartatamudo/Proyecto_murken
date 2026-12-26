@@ -9,6 +9,7 @@ import com.murken.erp.cervezas.dto.CervezaResponse;
 import com.murken.erp.cervezas.service.CervezaService;
 import com.murken.erp.kardex.domain.OrigenMovimientoKardex;
 import com.murken.erp.kardex.service.KardexService;
+import com.murken.erp.shared.CurrentActorProvider;
 import com.murken.erp.ventas.domain.CervezaInactivaVentaException;
 import com.murken.erp.ventas.domain.EstadoVenta;
 import com.murken.erp.ventas.domain.PrecioTotalInconsistenteException;
@@ -61,6 +62,9 @@ class VentaServiceTest {
     @Mock
     private KardexService kardexService;
 
+    @Mock
+    private CurrentActorProvider currentActorProvider;
+
     @InjectMocks
     private VentaService ventaService;
 
@@ -69,7 +73,7 @@ class VentaServiceTest {
         CervezaResponse inicial = cerveza(1L, "Murken IPA", "100.000", true);
         CervezaResponse actualizada = cerveza(1L, "Murken IPA", "75.500", true);
 
-        when(cervezaService.obtenerPorId(1L)).thenReturn(inicial);
+        when(cervezaService.obtenerBloqueada(1L)).thenReturn(inicial);
         when(cervezaService.descontarStockLitros(1L, new BigDecimal("24.500"))).thenReturn(actualizada);
         when(ventaRepository.saveAndFlush(any(Venta.class))).thenAnswer(invocation -> {
             Venta v = invocation.getArgument(0);
@@ -121,7 +125,7 @@ class VentaServiceTest {
         CervezaResponse ipa = cerveza(2L, "Murken Lager", "50.000", true);
         BarrilStockResponse barrilActualizado = barrilStock(7L, 2L, "Murken Lager", 30, 4);
 
-        when(cervezaService.obtenerPorId(2L)).thenReturn(ipa);
+        when(cervezaService.obtenerBloqueada(2L)).thenReturn(ipa);
         when(barrilService.descontarBarrilesLlenos(2L, CapacidadBarril.L30, 3)).thenReturn(barrilActualizado);
         when(ventaRepository.saveAndFlush(any(Venta.class))).thenAnswer(invocation -> {
             Venta v = invocation.getArgument(0);
@@ -129,11 +133,11 @@ class VentaServiceTest {
             return v;
         });
 
-        // Se envía litros erróneo (999) para comprobar cálculo autoritativo 30 * 3 = 90.000
+        // En modalidad BARRIL se envía litros=null y el servidor calcula autoritativamente 30 * 3 = 90.000
         VentaRequest request = new VentaRequest(
                 2L,
                 TipoVenta.BARRIL,
-                new BigDecimal("999.000"),
+                null,
                 30,
                 3,
                 new BigDecimal("90000.00"),
@@ -165,7 +169,7 @@ class VentaServiceTest {
 
     @Test
     void rechazaPorLitrosOBarrilesInsuficientesSinGuardarVentaNiKardex() {
-        when(cervezaService.obtenerPorId(1L)).thenReturn(cerveza(1L, "Murken IPA", "10.000", true));
+        when(cervezaService.obtenerBloqueada(1L)).thenReturn(cerveza(1L, "Murken IPA", "10.000", true));
         when(cervezaService.descontarStockLitros(1L, new BigDecimal("25.000")))
                 .thenThrow(new StockLitrosInsuficienteException(
                         1L, new BigDecimal("10.000"), new BigDecimal("25.000")));
@@ -268,7 +272,7 @@ class VentaServiceTest {
         verify(cervezaService, never()).aumentarStockLitros(any(), any());
         verify(barrilService, never()).devolverBarrilesLlenos(any(), anyInt());
 
-        when(cervezaService.obtenerPorId(3L)).thenReturn(cerveza(3L, "Inactiva", "100.000", false));
+        when(cervezaService.obtenerBloqueada(3L)).thenReturn(cerveza(3L, "Inactiva", "100.000", false));
         VentaRequest conCervezaInactiva = new VentaRequest(
                 3L, TipoVenta.GRANEL, new BigDecimal("5.000"), null, null,
                 new BigDecimal("1000.00"), new BigDecimal("5000.00"), null
@@ -353,7 +357,7 @@ class VentaServiceTest {
 
         // Aceptación en bordes ±0.01 y HALF_UP
         CervezaResponse cerveza = cerveza(1L, "Murken IPA", "100.000", true);
-        when(cervezaService.obtenerPorId(1L)).thenReturn(cerveza);
+        when(cervezaService.obtenerBloqueada(1L)).thenReturn(cerveza);
         when(cervezaService.descontarStockLitros(eq(1L), any(BigDecimal.class))).thenReturn(cerveza);
         when(barrilService.descontarBarrilesLlenos(1L, CapacidadBarril.L30, 2))
                 .thenReturn(barrilStock(5L, 1L, "Murken IPA", 30, 3));

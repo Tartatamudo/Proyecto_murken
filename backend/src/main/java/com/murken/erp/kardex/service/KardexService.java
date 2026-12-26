@@ -1,5 +1,9 @@
 package com.murken.erp.kardex.service;
 
+import com.murken.erp.cervezas.dto.CervezaResponse;
+import com.murken.erp.cervezas.service.CervezaService;
+import com.murken.erp.insumos.dto.InsumoResponse;
+import com.murken.erp.insumos.service.InsumoService;
 import com.murken.erp.kardex.domain.KardexMovimiento;
 import com.murken.erp.kardex.domain.OrigenMovimientoKardex;
 import com.murken.erp.kardex.domain.TipoMovimientoKardex;
@@ -7,10 +11,16 @@ import com.murken.erp.kardex.dto.KardexFiltro;
 import com.murken.erp.kardex.dto.KardexMovimientoResponse;
 import com.murken.erp.kardex.dto.KardexPageResponse;
 import com.murken.erp.kardex.repository.KardexQueryRepository;
+import com.murken.erp.kardex.repository.KardexQueryRepository.KardexRawPage;
+import com.murken.erp.kardex.repository.KardexQueryRepository.KardexRawRow;
 import com.murken.erp.kardex.repository.KardexRepository;
+import com.murken.erp.kardex.service.KardexBarrilLookup.KardexBarrilInfo;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,10 +35,22 @@ public class KardexService {
 
     private final KardexRepository kardexRepository;
     private final KardexQueryRepository kardexQueryRepository;
+    private final InsumoService insumoService;
+    private final CervezaService cervezaService;
+    private final KardexBarrilLookup kardexBarrilLookup;
 
-    public KardexService(KardexRepository kardexRepository, KardexQueryRepository kardexQueryRepository) {
+    public KardexService(
+            KardexRepository kardexRepository,
+            KardexQueryRepository kardexQueryRepository,
+            InsumoService insumoService,
+            CervezaService cervezaService,
+            KardexBarrilLookup kardexBarrilLookup
+    ) {
         this.kardexRepository = kardexRepository;
         this.kardexQueryRepository = kardexQueryRepository;
+        this.insumoService = insumoService;
+        this.cervezaService = cervezaService;
+        this.kardexBarrilLookup = kardexBarrilLookup;
     }
 
     @Transactional(propagation = Propagation.REQUIRED)
@@ -137,7 +159,30 @@ public class KardexService {
             throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
         }
 
-        return kardexQueryRepository.buscar(filtroEfectivo, page, size);
+        List<Long> barrilStockIdsFiltro = null;
+        if (filtroEfectivo.cervezaId() != null || filtroEfectivo.capacidadBarrilLitros() != null) {
+            barrilStockIdsFiltro = kardexBarrilLookup.buscarBarrilStockIds(
+                    filtroEfectivo.cervezaId(),
+                    filtroEfectivo.capacidadBarrilLitros()
+            );
+        }
+
+        KardexRawPage rawPage = kardexQueryRepository.buscar(filtroEfectivo, barrilStockIdsFiltro, page, size);
+        if (rawPage.totalElements() == 0L) {
+            return new KardexPageResponse(List.of(), page, size, 0L, 0, page == 0, true);
+        }
+
+        List<KardexMovimientoResponse> content = enriquecer(rawPage.content());
+        int totalPages = (int) ((rawPage.totalElements() + size - 1) / size);
+        return new KardexPageResponse(
+                content,
+                page,
+                size,
+                rawPage.totalElements(),
+                totalPages,
+                page == 0,
+                page >= totalPages - 1
+        );
     }
 
     public List<KardexMovimientoResponse> listarRecientes(int limite) {
@@ -145,13 +190,84 @@ public class KardexService {
             throw new IllegalArgumentException("El límite de movimientos recientes debe ser mayor a 0");
         }
         int limiteAcotado = Math.min(limite, MAX_RECIENTES);
-        return kardexQueryRepository.listarRecientes(limiteAcotado);
+        return enriquecer(kardexQueryRepository.listarRecientes(limiteAcotado));
     }
 
     private KardexMovimientoResponse registrarMovimiento(KardexMovimiento movimiento) {
         KardexMovimiento guardado = kardexRepository.saveAndFlush(movimiento);
         return kardexQueryRepository.buscarPorId(guardado.getId())
+                .map(row -> enriquecer(List.of(row)).getFirst())
                 .orElseGet(() -> respuestaBasica(guardado));
+    }
+
+    private List<KardexMovimientoResponse> enriquecer(List<KardexRawRow> rows) {
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        boolean needsInsumos = rows.stream().anyMatch(r -> r.insumoId() != null);
+        boolean needsCervezas = rows.stream().anyMatch(r -> r.cervezaId() != null);
+        boolean needsBarriles = rows.stream().anyMatch(r -> r.barrilStockId() != null);
+
+        Map<Long, InsumoResponse> insumos = needsInsumos
+                ? insumoService.listar(null, null).stream()
+                        .collect(Collectors.toMap(InsumoResponse::id, Function.identity()))
+                : Map.of();
+        Map<Long, CervezaResponse> cervezas = needsCervezas
+                ? cervezaService.listar(null, null).stream()
+                        .collect(Collectors.toMap(CervezaResponse::id, Function.identity()))
+                : Map.of();
+        Map<Long, KardexBarrilInfo> barriles = needsBarriles
+                ? kardexBarrilLookup.obtenerTodos()
+                : Map.of();
+
+        return rows.stream().map(row -> {
+            Integer capacidadBarrilLitros = null;
+            String itemNombre = null;
+            String unidadMedida = null;
+
+            switch (row.itemTipo()) {
+                case INSUMO -> {
+                    InsumoResponse insumo = insumos.get(row.insumoId());
+                    if (insumo != null) {
+                        itemNombre = insumo.nombre();
+                        unidadMedida = insumo.unidadMedida().getCodigo();
+                    }
+                }
+                case CERVEZA -> {
+                    CervezaResponse cerveza = cervezas.get(row.cervezaId());
+                    itemNombre = cerveza != null ? cerveza.nombre() : null;
+                    unidadMedida = "L";
+                }
+                case BARRIL -> {
+                    KardexBarrilInfo barril = barriles.get(row.barrilStockId());
+                    if (barril != null) {
+                        capacidadBarrilLitros = barril.capacidadLitros();
+                        itemNombre = barril.cervezaNombre() != null && barril.capacidadLitros() != null
+                                ? barril.cervezaNombre() + " (Barril " + barril.capacidadLitros() + " L)"
+                                : null;
+                    }
+                    unidadMedida = "barril";
+                }
+            }
+
+            return new KardexMovimientoResponse(
+                    row.id(),
+                    row.fecha(),
+                    row.itemTipo(),
+                    row.insumoId(),
+                    row.cervezaId(),
+                    row.barrilStockId(),
+                    capacidadBarrilLitros,
+                    itemNombre,
+                    unidadMedida,
+                    row.tipoMovimiento(),
+                    row.origenTipo(),
+                    row.origenId(),
+                    row.cantidad(),
+                    row.saldoResultante(),
+                    row.descripcion()
+            );
+        }).toList();
     }
 
     private static KardexMovimientoResponse respuestaBasica(KardexMovimiento movimiento) {

@@ -1,6 +1,6 @@
 package com.murken.erp.compras;
 
-import com.murken.erp.alertas.service.AlertaService;
+import com.murken.erp.shared.CurrentActorProvider;
 import com.murken.erp.compras.domain.Compra;
 import com.murken.erp.compras.domain.CompraNotFoundException;
 import com.murken.erp.compras.domain.CompraYaAnuladaException;
@@ -56,7 +56,7 @@ class CompraServiceTest {
     private KardexService kardexService;
 
     @Mock
-    private AlertaService alertaService;
+    private CurrentActorProvider currentActorProvider;
 
     @InjectMocks
     private CompraService compraService;
@@ -66,7 +66,7 @@ class CompraServiceTest {
         InsumoResponse inicial = insumo(1L, "Malta Pale", UnidadMedida.KG, "5.000", "10.000", true);
         InsumoResponse actualizado = insumo(1L, "Malta Pale", UnidadMedida.KG, "30.500", "10.000", true);
 
-        when(insumoService.obtenerPorId(1L)).thenReturn(inicial);
+        when(insumoService.obtenerBloqueado(1L)).thenReturn(inicial);
         when(insumoService.aumentarStock(1L, new BigDecimal("25.5"))).thenReturn(actualizado);
         when(compraRepository.saveAndFlush(any(Compra.class))).thenAnswer(invocation -> {
             Compra entidad = invocation.getArgument(0);
@@ -106,12 +106,12 @@ class CompraServiceTest {
                 eq(new BigDecimal("30.500")),
                 anyString()
         );
-        verify(alertaService).evaluarInsumo(1L);
+        // alerta evaluada vía evento InsumoStockModificadoEvent
     }
 
     @Test
     void registrarCompraConInsumoInexistenteLanzaNotFoundSinEfectosColaterales() {
-        when(insumoService.obtenerPorId(999L)).thenThrow(new InsumoNotFoundException(999L));
+        when(insumoService.obtenerBloqueado(999L)).thenThrow(new InsumoNotFoundException(999L));
 
         CompraRequest request = new CompraRequest(
                 999L,
@@ -127,13 +127,12 @@ class CompraServiceTest {
         verify(insumoService, never()).aumentarStock(any(), any());
         verify(compraRepository, never()).saveAndFlush(any());
         verify(kardexService, never()).registrarEntradaInsumo(any(), any(), any(), any(), any(), any());
-        verify(alertaService, never()).evaluarInsumo(any());
     }
 
     @Test
     void registrarCompraConInsumoInactivoLanzaConflictoSinEfectosColaterales() {
         InsumoResponse inactivo = insumo(2L, "Lúpulo Antiguo", UnidadMedida.G, "0.000", "50.000", false);
-        when(insumoService.obtenerPorId(2L)).thenReturn(inactivo);
+        when(insumoService.obtenerBloqueado(2L)).thenReturn(inactivo);
 
         CompraRequest request = new CompraRequest(
                 2L,
@@ -149,7 +148,6 @@ class CompraServiceTest {
         verify(insumoService, never()).aumentarStock(any(), any());
         verify(compraRepository, never()).saveAndFlush(any());
         verify(kardexService, never()).registrarEntradaInsumo(any(), any(), any(), any(), any(), any());
-        verify(alertaService, never()).evaluarInsumo(any());
     }
 
     @Test
@@ -186,7 +184,7 @@ class CompraServiceTest {
                 eq(new BigDecimal("5.000")),
                 anyString()
         );
-        verify(alertaService).evaluarInsumo(1L);
+        // alerta evaluada vía evento InsumoStockModificadoEvent
     }
 
     @Test
@@ -213,7 +211,6 @@ class CompraServiceTest {
         verify(insumoService, never()).descontarStock(any(), any());
         verify(compraRepository, never()).saveAndFlush(any());
         verify(kardexService, never()).registrarSalidaInsumo(any(), any(), any(), any(), any(), any());
-        verify(alertaService, never()).evaluarInsumo(any());
     }
 
     @Test
@@ -239,7 +236,6 @@ class CompraServiceTest {
         assertThat(compra.getMotivoAnulacion()).isNull();
         verify(compraRepository, never()).saveAndFlush(any());
         verify(kardexService, never()).registrarSalidaInsumo(any(), any(), any(), any(), any(), any());
-        verify(alertaService, never()).evaluarInsumo(any());
     }
 
     @Test
@@ -271,12 +267,11 @@ class CompraServiceTest {
         verify(insumoService, never()).aumentarStock(any(), any());
         verify(compraRepository, never()).saveAndFlush(any());
         verify(kardexService, never()).registrarEntradaInsumo(any(), any(), any(), any(), any(), any());
-        verify(alertaService, never()).evaluarInsumo(any());
 
         // Aceptación en bordes ±0.01 y redondeo HALF_UP
         InsumoResponse inicial = insumo(1L, "Malta Pale", UnidadMedida.KG, "0.000", "10.000", true);
         InsumoResponse actualizado = insumo(1L, "Malta Pale", UnidadMedida.KG, "1.005", "10.000", true);
-        when(insumoService.obtenerPorId(1L)).thenReturn(inicial);
+        when(insumoService.obtenerBloqueado(1L)).thenReturn(inicial);
         when(insumoService.aumentarStock(eq(1L), any(BigDecimal.class))).thenReturn(actualizado);
         when(compraRepository.saveAndFlush(any(Compra.class))).thenAnswer(invocation -> {
             Compra entidad = invocation.getArgument(0);

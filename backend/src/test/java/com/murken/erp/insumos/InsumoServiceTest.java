@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -63,9 +64,7 @@ class InsumoServiceTest {
 
         ArgumentCaptor<InsumoStockModificadoEvent> eventCaptor = ArgumentCaptor.forClass(InsumoStockModificadoEvent.class);
         verify(eventPublisher).publishEvent(eventCaptor.capture());
-        assertThat(eventCaptor.getValue()).isEqualTo(
-                new InsumoStockModificadoEvent(1L, new BigDecimal("0.000"), new BigDecimal("10.500"))
-        );
+        assertThat(eventCaptor.getValue()).isEqualTo(new InsumoStockModificadoEvent(1L));
     }
 
     @Test
@@ -101,9 +100,7 @@ class InsumoServiceTest {
         assertThat(actualizado.enAlerta()).isTrue();
         verify(insumoRepository).findByIdForUpdate(7L);
         verify(insumoRepository, never()).findById(any());
-        verify(eventPublisher).publishEvent(
-                new InsumoStockModificadoEvent(7L, new BigDecimal("25.000"), new BigDecimal("30.000"))
-        );
+        verify(eventPublisher).publishEvent(new InsumoStockModificadoEvent(7L));
 
         when(insumoRepository.existsByNombreIgnoreCaseAndIdNot("Malta Munich", 7L)).thenReturn(true);
         assertThatThrownBy(() -> insumoService.actualizar(
@@ -127,7 +124,7 @@ class InsumoServiceTest {
         assertThat(desactivado.stockActual()).isEqualByComparingTo("125.000");
         verify(insumoRepository).findByIdForUpdate(8L);
         verify(insumoRepository, never()).findById(any());
-        verify(eventPublisher, never()).publishEvent(any());
+        verify(eventPublisher).publishEvent(new InsumoStockModificadoEvent(8L));
     }
 
     @Test
@@ -146,12 +143,7 @@ class InsumoServiceTest {
         assertThat(trasDescuento.stockActual()).isEqualByComparingTo("60.125");
         assertThat(trasDescuento.enAlerta()).isFalse();
 
-        verify(eventPublisher).publishEvent(
-                new InsumoStockModificadoEvent(3L, new BigDecimal("100.125"), new BigDecimal("50.000"))
-        );
-        verify(eventPublisher).publishEvent(
-                new InsumoStockModificadoEvent(3L, new BigDecimal("60.125"), new BigDecimal("50.000"))
-        );
+        verify(eventPublisher, times(2)).publishEvent(new InsumoStockModificadoEvent(3L));
     }
 
     @Test

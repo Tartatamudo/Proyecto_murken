@@ -4,6 +4,7 @@ import com.murken.erp.insumos.domain.InsumoDuplicadoException;
 import com.murken.erp.insumos.domain.InsumoNotFoundException;
 import com.murken.erp.insumos.domain.StockInsuficienteException;
 import com.murken.erp.insumos.domain.UnidadMedida;
+import com.murken.erp.insumos.domain.UnidadMedidaInmutableException;
 import java.util.Map;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -41,6 +42,14 @@ public class InsumoExceptionHandler {
         problem.setProperty("insumoId", ex.getInsumoId());
         problem.setProperty("stockActual", ex.getStockActual());
         problem.setProperty("cantidadSolicitada", ex.getCantidadSolicitada());
+        return problem;
+    }
+
+    @ExceptionHandler(UnidadMedidaInmutableException.class)
+    public ProblemDetail handleUnidadMedidaInmutable(UnidadMedidaInmutableException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Unidad de medida inmutable");
+        problem.setProperty("insumoId", ex.getInsumoId());
         return problem;
     }
 
