@@ -6,9 +6,9 @@ export const ESTADOS_VENTA = ['ACTIVA', 'ANULADA'] as const
 
 export type EstadoVenta = (typeof ESTADOS_VENTA)[number]
 
-export const CAPACIDADES_BARRIL = [20, 30, 50] as const
+import { CAPACIDADES_BARRIL, type CapacidadBarril } from '@/constants/barriles'
 
-export type CapacidadBarril = (typeof CAPACIDADES_BARRIL)[number]
+export { CAPACIDADES_BARRIL, type CapacidadBarril }
 
 export interface CervezaVentaOption {
   id: number

@@ -151,12 +151,15 @@ describe('useStockStore', () => {
       q: 'Murken',
     })
 
-    expect(spy).toHaveBeenCalledWith({
-      soloEnAlerta: true,
-      soloActivos: true,
-      capacidadLitros: 20,
-      q: 'Murken',
-    })
+    expect(spy).toHaveBeenCalledWith(
+      {
+        soloEnAlerta: true,
+        soloActivos: true,
+        capacidadLitros: 20,
+        q: 'Murken',
+      },
+      expect.any(AbortSignal),
+    )
     expect(store.insumos).toEqual([insumoAlerta, insumoOk])
     expect(store.cervezas).toEqual([cerveza1, cerveza2])
     expect(store.barriles).toEqual([barril1, barril2])
@@ -209,12 +212,15 @@ describe('useStockStore', () => {
       capacidadLitros: null,
       q: '',
     })
-    expect(spy).toHaveBeenLastCalledWith({
-      soloEnAlerta: false,
-      soloActivos: false,
-      capacidadLitros: null,
-      q: '',
-    })
+    expect(spy).toHaveBeenLastCalledWith(
+      {
+        soloEnAlerta: false,
+        soloActivos: false,
+        capacidadLitros: null,
+        q: '',
+      },
+      expect.any(AbortSignal),
+    )
   })
 
   it('captures ApiError ProblemDetail in error state', async () => {

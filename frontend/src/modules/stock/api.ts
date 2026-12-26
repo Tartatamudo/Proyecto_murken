@@ -51,7 +51,7 @@ function buildStockQuery(filter: StockFilter | undefined, allowedKeys: StockQuer
   return params.toString()
 }
 
-export function getStockGlobal(filter?: StockFilter): Promise<StockGlobal> {
+export function getStockGlobal(filter?: StockFilter, signal?: AbortSignal): Promise<StockGlobal> {
   const query = buildStockQuery(filter, [
     'soloEnAlerta',
     'soloActivos',
@@ -59,7 +59,8 @@ export function getStockGlobal(filter?: StockFilter): Promise<StockGlobal> {
     'capacidadLitros',
     'q',
   ])
-  return apiRequest<StockGlobal>(query ? `/stock?${query}` : '/stock')
+  const url = query ? `/stock?${query}` : '/stock'
+  return signal ? apiRequest<StockGlobal>(url, { signal }) : apiRequest<StockGlobal>(url)
 }
 
 export function getStockInsumos(filter?: StockFilter): Promise<StockInsumoItem[]> {

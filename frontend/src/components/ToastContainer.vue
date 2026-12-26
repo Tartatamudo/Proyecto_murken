@@ -21,7 +21,7 @@ const ICON_MAP = {
   <div
     data-testid="toast-container"
     aria-live="polite"
-    class="pointer-events-none fixed right-4 bottom-4 z-50 flex w-full max-w-sm flex-col gap-2"
+    class="pointer-events-none fixed right-4 bottom-4 left-4 z-50 flex flex-col gap-2 sm:left-auto sm:w-full sm:max-w-sm"
   >
     <div
       v-for="toast in toastStore.toasts"

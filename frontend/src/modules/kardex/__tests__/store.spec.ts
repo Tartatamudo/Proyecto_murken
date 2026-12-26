@@ -99,7 +99,7 @@ describe('useKardexStore', () => {
     const store = useKardexStore()
     await store.fetchMovimientos()
 
-    expect(fetchSpy).toHaveBeenCalledWith({}, 0, 25)
+    expect(fetchSpy).toHaveBeenCalledWith({}, 0, 25, expect.any(AbortSignal))
     expect(store.items).toEqual([mov1, mov2])
     expect(store.page).toBe(0)
     expect(store.size).toBe(25)
@@ -148,7 +148,7 @@ describe('useKardexStore', () => {
 
     await store.applyFilters({ origenTipo: 'PRODUCCION', desde: '' })
 
-    expect(fetchSpy).toHaveBeenLastCalledWith({ origenTipo: 'PRODUCCION' }, 0, 25)
+    expect(fetchSpy).toHaveBeenLastCalledWith({ origenTipo: 'PRODUCCION' }, 0, 25, expect.any(AbortSignal))
     expect(store.filters).toEqual({ origenTipo: 'PRODUCCION' })
     expect(store.page).toBe(0)
     expect(store.size).toBe(25)
@@ -206,18 +206,18 @@ describe('useKardexStore', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1)
 
     await store.nextPage()
-    expect(fetchSpy).toHaveBeenLastCalledWith({}, 1, 25)
+    expect(fetchSpy).toHaveBeenLastCalledWith({}, 1, 25, expect.any(AbortSignal))
     expect(store.page).toBe(1)
 
     await store.goToPage(2)
-    expect(fetchSpy).toHaveBeenLastCalledWith({}, 2, 25)
+    expect(fetchSpy).toHaveBeenLastCalledWith({}, 2, 25, expect.any(AbortSignal))
     expect(store.last).toBe(true)
 
     await store.nextPage()
     expect(fetchSpy).toHaveBeenCalledTimes(3)
 
     await store.prevPage()
-    expect(fetchSpy).toHaveBeenLastCalledWith({}, 1, 25)
+    expect(fetchSpy).toHaveBeenLastCalledWith({}, 1, 25, expect.any(AbortSignal))
     expect(store.page).toBe(1)
   })
 
@@ -232,7 +232,7 @@ describe('useKardexStore', () => {
     expect(store.filters).toEqual({})
     expect(store.page).toBe(0)
     expect(store.size).toBe(25)
-    expect(fetchSpy).toHaveBeenLastCalledWith({}, 0, 25)
+    expect(fetchSpy).toHaveBeenLastCalledWith({}, 0, 25, expect.any(AbortSignal))
   })
 
   it('captures ApiError ProblemDetail when fetching movimientos fails', async () => {

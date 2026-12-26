@@ -2,7 +2,9 @@ import { apiRequest } from '@/api/client'
 import type { AlertaResumen, AlertaStock, FiltroEstadoAlerta } from './types'
 
 export function listAlertas(estado: FiltroEstadoAlerta = 'ACTIVA'): Promise<AlertaStock[]> {
-  return apiRequest<AlertaStock[]>(`/alertas?estado=${encodeURIComponent(estado)}`)
+  const params = new URLSearchParams()
+  params.set('estado', estado)
+  return apiRequest<AlertaStock[]>(`/alertas?${params.toString()}`)
 }
 
 export function fetchAlertasResumen(): Promise<AlertaResumen> {

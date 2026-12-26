@@ -4,7 +4,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '@/App.vue'
 import { ApiError } from '@/api/client'
-import * as healthApi from '@/api/health'
 import * as alertasApi from '@/modules/alertas/api'
 import * as dashboardApi from '../api'
 import type { DashboardResumen } from '../types'
@@ -325,7 +324,6 @@ describe('DashboardView', () => {
   it('renders grouped Sidebar (3 groups, 11 modules), clean Topbar without health indicator, collapsible toggle, and alertas-badge in App.vue', async () => {
     vi.spyOn(dashboardApi, 'getDashboard').mockResolvedValue(makeResumen())
     vi.spyOn(alertasApi, 'fetchAlertasResumen').mockResolvedValue({ totalActivas: 1 })
-    const healthSpy = vi.spyOn(healthApi, 'fetchHealth')
 
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -381,7 +379,6 @@ describe('DashboardView', () => {
     expect(wrapper.find('[data-testid="system-health-indicator"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Backend: UP')
     expect(wrapper.text()).not.toContain('BD: UP')
-    expect(healthSpy).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="alertas-badge"]').text()).toBe('1')
   })
 })

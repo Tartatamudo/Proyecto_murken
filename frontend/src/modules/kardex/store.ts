@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { ApiError } from '@/api/client'
+import { isAbortError } from '@/api/client'
+import { extractErrorMessage } from '@/utils/errors'
 import * as kardexApi from './api'
 import type { KardexFilter, KardexMovimiento } from './types'
 
@@ -62,25 +63,26 @@ export const useKardexStore = defineStore('kardex', () => {
   const error = ref<string | null>(null)
   const filters = ref<KardexFilter>({})
 
+  let currentController: AbortController | null = null
+
   function applyError(err: unknown, fallbackMessage: string): void {
-    if (err instanceof ApiError) {
-      error.value = err.problem?.detail || err.problem?.title || err.message
-      return
-    }
-
-    if (err instanceof Error) {
-      error.value = err.message
-      return
-    }
-
-    error.value = fallbackMessage
+    error.value = extractErrorMessage(err, fallbackMessage)
   }
 
   async function fetchMovimientos(targetPage = page.value): Promise<void> {
+    currentController?.abort()
+    const controller = new AbortController()
+    currentController = controller
     loading.value = true
     error.value = null
     try {
-      const response = await kardexApi.fetchKardexPage(filters.value, targetPage, size.value)
+      const response = await kardexApi.fetchKardexPage(
+        filters.value,
+        targetPage,
+        size.value,
+        controller.signal,
+      )
+      if (controller !== currentController) return
       items.value = response.content
       page.value = response.page
       size.value = response.size
@@ -89,9 +91,13 @@ export const useKardexStore = defineStore('kardex', () => {
       first.value = response.first
       last.value = response.last
     } catch (err) {
+      if (isAbortError(err)) return
       applyError(err, 'No fue posible cargar los movimientos del Kardex')
     } finally {
-      loading.value = false
+      if (controller === currentController) {
+        currentController = null
+        loading.value = false
+      }
     }
   }
 

@@ -1,15 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import DashboardView from '@/modules/dashboard/views/DashboardView.vue'
-import AlertasView from '@/modules/alertas/views/AlertasView.vue'
-import BarrilesView from '@/modules/barriles/views/BarrilesView.vue'
-import CervezasView from '@/modules/cervezas/views/CervezasView.vue'
-import ComprasView from '@/modules/compras/views/ComprasView.vue'
-import InsumosView from '@/modules/insumos/views/InsumosView.vue'
-import KardexView from '@/modules/kardex/views/KardexView.vue'
-import ProduccionView from '@/modules/produccion/views/ProduccionView.vue'
-import RecetasView from '@/modules/recetas/views/RecetasView.vue'
-import StockView from '@/modules/stock/views/StockView.vue'
-import VentasView from '@/modules/ventas/views/VentasView.vue'
 
 export type NavGroup = 'Resumen' | 'Día a día' | 'Productos y recetas'
 
@@ -26,68 +15,74 @@ const router = createRouter({
     {
       path: '/',
       name: 'dashboard',
-      component: DashboardView,
+      component: () => import('@/modules/dashboard/views/DashboardView.vue'),
       meta: { title: 'Inicio', group: 'Resumen' },
     },
     {
       path: '/stock',
       name: 'stock',
-      component: StockView,
+      component: () => import('@/modules/stock/views/StockView.vue'),
       meta: { title: 'Inventario', group: 'Resumen' },
     },
     {
       path: '/alertas',
       name: 'alertas',
-      component: AlertasView,
+      component: () => import('@/modules/alertas/views/AlertasView.vue'),
       meta: { title: 'Alertas', group: 'Resumen' },
     },
     {
       path: '/kardex',
       name: 'kardex',
-      component: KardexView,
+      component: () => import('@/modules/kardex/views/KardexView.vue'),
       meta: { title: 'Movimientos', group: 'Resumen' },
     },
     {
       path: '/compras',
       name: 'compras',
-      component: ComprasView,
+      component: () => import('@/modules/compras/views/ComprasView.vue'),
       meta: { title: 'Compras', group: 'Día a día' },
     },
     {
       path: '/produccion',
       name: 'produccion',
-      component: ProduccionView,
+      component: () => import('@/modules/produccion/views/ProduccionView.vue'),
       meta: { title: 'Producción', group: 'Día a día' },
     },
     {
       path: '/barriles',
       name: 'barriles',
-      component: BarrilesView,
+      component: () => import('@/modules/barriles/views/BarrilesView.vue'),
       meta: { title: 'Barriles', group: 'Día a día' },
     },
     {
       path: '/ventas',
       name: 'ventas',
-      component: VentasView,
+      component: () => import('@/modules/ventas/views/VentasView.vue'),
       meta: { title: 'Ventas', group: 'Día a día' },
     },
     {
       path: '/insumos',
       name: 'insumos',
-      component: InsumosView,
+      component: () => import('@/modules/insumos/views/InsumosView.vue'),
       meta: { title: 'Insumos', group: 'Productos y recetas' },
     },
     {
       path: '/cervezas',
       name: 'cervezas',
-      component: CervezasView,
+      component: () => import('@/modules/cervezas/views/CervezasView.vue'),
       meta: { title: 'Cervezas', group: 'Productos y recetas' },
     },
     {
       path: '/recetas',
       name: 'recetas',
-      component: RecetasView,
+      component: () => import('@/modules/recetas/views/RecetasView.vue'),
       meta: { title: 'Recetas', group: 'Productos y recetas' },
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('@/views/NotFoundView.vue'),
+      meta: { title: 'Página no encontrada', group: 'Resumen' },
     },
   ],
 })

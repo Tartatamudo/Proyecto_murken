@@ -36,10 +36,6 @@ export function listCompras(filter?: ComprasFilter): Promise<Compra[]> {
   return apiRequest<Compra[]>(query ? `/compras?${query}` : '/compras')
 }
 
-export function getCompra(id: number): Promise<Compra> {
-  return apiRequest<Compra>(`/compras/${id}`)
-}
-
 export function createCompra(payload: CompraPayload): Promise<Compra> {
   return apiRequest<Compra>('/compras', {
     method: 'POST',

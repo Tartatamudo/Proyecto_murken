@@ -229,12 +229,15 @@ describe('StockView', () => {
 
     await wrapper.get('[data-testid="filter-solo-alerta"]').setValue(true)
     await flushPromises()
-    expect(fetchSpy).toHaveBeenLastCalledWith({
-      soloEnAlerta: true,
-      soloActivos: false,
-      capacidadLitros: null,
-      q: '',
-    })
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      {
+        soloEnAlerta: true,
+        soloActivos: false,
+        capacidadLitros: null,
+        q: '',
+      },
+      expect.any(AbortSignal),
+    )
     expect(wrapper.get('[data-testid="insumos-table"]').text()).toContain('Levadura US-05')
 
     // Rapid typing consolidates into a single debounced call after 250ms
@@ -248,12 +251,15 @@ describe('StockView', () => {
     vi.advanceTimersByTime(1)
     await flushPromises()
     expect(fetchSpy).toHaveBeenCalledTimes(3)
-    expect(fetchSpy).toHaveBeenLastCalledWith({
-      soloEnAlerta: true,
-      soloActivos: false,
-      capacidadLitros: null,
-      q: 'Malta',
-    })
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      {
+        soloEnAlerta: true,
+        soloActivos: false,
+        capacidadLitros: null,
+        q: 'Malta',
+      },
+      expect.any(AbortSignal),
+    )
 
     // While loading with existing rows, table stays mounted without unmounting
     expect(wrapper.find('[data-testid="insumos-table"]').exists()).toBe(true)
@@ -264,22 +270,28 @@ describe('StockView', () => {
 
     await wrapper.get('[data-testid="filter-capacidad"]').setValue('30')
     await flushPromises()
-    expect(fetchSpy).toHaveBeenLastCalledWith({
-      soloEnAlerta: true,
-      soloActivos: false,
-      capacidadLitros: 30,
-      q: 'Malta',
-    })
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      {
+        soloEnAlerta: true,
+        soloActivos: false,
+        capacidadLitros: 30,
+        q: 'Malta',
+      },
+      expect.any(AbortSignal),
+    )
     expect(wrapper.get('[data-testid="barriles-table"]').text()).toContain('Murken Stout')
 
     await wrapper.get('[data-testid="clear-filters-btn"]').trigger('click')
     await flushPromises()
-    expect(fetchSpy).toHaveBeenLastCalledWith({
-      soloEnAlerta: false,
-      soloActivos: false,
-      capacidadLitros: null,
-      q: '',
-    })
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      {
+        soloEnAlerta: false,
+        soloActivos: false,
+        capacidadLitros: null,
+        q: '',
+      },
+      expect.any(AbortSignal),
+    )
     expect((wrapper.get('[data-testid="filter-q"]').element as HTMLInputElement).value).toBe('')
     expect((wrapper.get('[data-testid="filter-solo-alerta"]').element as HTMLInputElement).checked).toBe(
       false,

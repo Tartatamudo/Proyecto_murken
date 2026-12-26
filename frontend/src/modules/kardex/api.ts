@@ -5,6 +5,7 @@ export function fetchKardexPage(
   filter?: KardexFilter,
   page = 0,
   size = 25,
+  signal?: AbortSignal,
 ): Promise<KardexPageResponse> {
   const params = new URLSearchParams()
 
@@ -12,15 +13,19 @@ export function fetchKardexPage(
     params.set('itemTipo', filter.itemTipo)
   }
 
-  if (filter?.insumoId !== undefined && filter.insumoId !== null) {
+  if (filter?.insumoId !== undefined && filter.insumoId !== null && Number.isFinite(filter.insumoId)) {
     params.set('insumoId', String(filter.insumoId))
   }
 
-  if (filter?.cervezaId !== undefined && filter.cervezaId !== null) {
+  if (filter?.cervezaId !== undefined && filter.cervezaId !== null && Number.isFinite(filter.cervezaId)) {
     params.set('cervezaId', String(filter.cervezaId))
   }
 
-  if (filter?.capacidadBarrilLitros !== undefined && filter.capacidadBarrilLitros !== null) {
+  if (
+    filter?.capacidadBarrilLitros !== undefined &&
+    filter.capacidadBarrilLitros !== null &&
+    Number.isFinite(filter.capacidadBarrilLitros)
+  ) {
     params.set('capacidadBarrilLitros', String(filter.capacidadBarrilLitros))
   }
 
@@ -45,5 +50,6 @@ export function fetchKardexPage(
   params.set('page', String(page))
   params.set('size', String(size))
 
-  return apiRequest<KardexPageResponse>(`/kardex?${params.toString()}`)
+  const url = `/kardex?${params.toString()}`
+  return signal ? apiRequest<KardexPageResponse>(url, { signal }) : apiRequest<KardexPageResponse>(url)
 }

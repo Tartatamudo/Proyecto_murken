@@ -61,8 +61,6 @@ export interface Produccion {
   cervezaNombre: string
   litrosProducidos: number
   stockCervezaResultante?: number
-  stockResultanteCerveza?: number
-  stockResultante?: number
   fecha: string
   observacion: string | null
   insumos: ProduccionInsumoItem[]

@@ -3,26 +3,24 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import { debounce } from '@/utils/debounce'
 import { formatCantidad } from '@/utils/formatters'
+import { getLitrosEquivalentes } from '@/utils/numbers'
 import { useStockStore } from '../store'
-import { CAPACIDADES_BARRIL, type CapacidadBarril, type StockBarrilItem } from '../types'
+import { CAPACIDADES_BARRIL, type CapacidadBarril } from '../types'
 
 const store = useStockStore()
 
-const filterQ = ref('')
-const filterSoloEnAlerta = ref(false)
-const filterSoloActivos = ref(false)
-const filterCapacidad = ref<string>('')
+const filterQ = ref(store.filters.q ?? '')
+const filterSoloEnAlerta = ref(Boolean(store.filters.soloEnAlerta))
+const filterSoloActivos = ref(Boolean(store.filters.soloActivos))
+const filterCapacidad = ref<string>(
+  store.filters.capacidadLitros !== undefined && store.filters.capacidadLitros !== null
+    ? String(store.filters.capacidadLitros)
+    : '',
+)
 
 const hasAnyRows = computed(
   () => store.insumos.length > 0 || store.cervezas.length > 0 || store.barriles.length > 0,
 )
-
-function getLitrosEquivalentes(item: StockBarrilItem): number {
-  if (item.litrosEquivalentes !== undefined && item.litrosEquivalentes !== null) {
-    return Number(item.litrosEquivalentes)
-  }
-  return item.capacidadLitros * item.cantidadLlenos
-}
 
 function parseCapacidad(): CapacidadBarril | null {
   if (filterCapacidad.value === '') {

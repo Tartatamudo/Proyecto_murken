@@ -21,12 +21,16 @@ import {
 
 const store = useKardexStore()
 
-const filterItemTipo = ref<ItemTipoKardex | ''>('')
-const filterTipoMovimiento = ref<TipoMovimientoKardex | ''>('')
-const filterOrigenTipo = ref<OrigenMovimientoKardex | ''>('')
-const filterCapacidadBarril = ref<string>('')
-const filterDesde = ref('')
-const filterHasta = ref('')
+const filterItemTipo = ref<ItemTipoKardex | ''>(store.filters.itemTipo ?? '')
+const filterTipoMovimiento = ref<TipoMovimientoKardex | ''>(store.filters.tipoMovimiento ?? '')
+const filterOrigenTipo = ref<OrigenMovimientoKardex | ''>(store.filters.origenTipo ?? '')
+const filterCapacidadBarril = ref<string>(
+  store.filters.capacidadBarrilLitros !== undefined && store.filters.capacidadBarrilLitros !== null
+    ? String(store.filters.capacidadBarrilLitros)
+    : '',
+)
+const filterDesde = ref(store.filters.desde ?? '')
+const filterHasta = ref(store.filters.hasta ?? '')
 
 const currentPageDisplay = computed(() => (store.totalPages > 0 ? store.page + 1 : 1))
 const totalPagesDisplay = computed(() => Math.max(store.totalPages, 1))

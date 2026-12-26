@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { BookOpen, FlaskConical } from 'lucide-vue-next'
 import { useToastStore } from '@/stores/toast'
@@ -14,10 +14,14 @@ const toastStore = useToastStore()
 const observacion = ref('')
 const localObservacionError = ref<string | null>(null)
 
-const filterRecetaId = ref('')
-const filterCervezaId = ref('')
-const filterDesde = ref('')
-const filterHasta = ref('')
+const filterRecetaId = ref(
+  store.filters.recetaId !== undefined ? String(store.filters.recetaId) : '',
+)
+const filterCervezaId = ref(
+  store.filters.cervezaId !== undefined ? String(store.filters.cervezaId) : '',
+)
+const filterDesde = ref(store.filters.desde ?? '')
+const filterHasta = ref(store.filters.hasta ?? '')
 
 const selectedRecetaValue = computed(() =>
   store.recetaSeleccionadaId === null ? '' : String(store.recetaSeleccionadaId),
@@ -61,10 +65,7 @@ const cervezaFilterOptions = computed(() => {
 })
 
 function getStockResultante(produccion: Produccion): number | null {
-  const raw =
-    produccion.stockCervezaResultante ??
-    produccion.stockResultanteCerveza ??
-    produccion.stockResultante
+  const raw = produccion.stockCervezaResultante
   if (raw === undefined || raw === null) {
     return null
   }
@@ -159,6 +160,16 @@ function handleClearFilters(): void {
   filterHasta.value = ''
   void store.resetFilters()
 }
+
+watch(
+  () => route.query.recetaId,
+  () => {
+    const nextRecetaId = parseRouteRecetaId()
+    if (nextRecetaId !== null && nextRecetaId !== store.recetaSeleccionadaId) {
+      void store.seleccionarReceta(nextRecetaId)
+    }
+  },
+)
 
 onMounted(async () => {
   const routeRecetaId = parseRouteRecetaId()

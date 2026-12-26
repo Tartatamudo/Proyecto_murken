@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { ApiError } from '@/api/client'
+import { extractErrorMessage } from '@/utils/errors'
 import * as alertasApi from './api'
 import type { AlertaStock, FiltroEstadoAlerta } from './types'
 
@@ -11,14 +11,11 @@ export const useAlertasStore = defineStore('alertas', () => {
   const loading = ref(false)
   const error = ref<string | null>(null)
 
-  function extractErrorMessage(err: unknown, fallbackMessage: string): string {
-    if (err instanceof ApiError) {
-      return err.problem?.detail || err.problem?.title || err.message
+  function sincronizarDesdeDashboard(total: number, activas: AlertaStock[]): void {
+    totalActivas.value = total
+    if (estadoFiltro.value === 'ACTIVA') {
+      alertas.value = activas
     }
-    if (err instanceof Error) {
-      return err.message
-    }
-    return fallbackMessage
   }
 
   async function cargarAlertas(estado?: FiltroEstadoAlerta): Promise<void> {
@@ -40,8 +37,8 @@ export const useAlertasStore = defineStore('alertas', () => {
     try {
       const resumen = await alertasApi.fetchAlertasResumen()
       totalActivas.value = resumen.totalActivas
-    } catch (err) {
-      error.value = extractErrorMessage(err, 'No fue posible actualizar el resumen de alertas')
+    } catch {
+      // Refresco silencioso en segundo plano: no contaminar alertasStore.error
     }
   }
 
@@ -51,6 +48,7 @@ export const useAlertasStore = defineStore('alertas', () => {
     estadoFiltro,
     loading,
     error,
+    sincronizarDesdeDashboard,
     cargarAlertas,
     refrescarResumen,
   }

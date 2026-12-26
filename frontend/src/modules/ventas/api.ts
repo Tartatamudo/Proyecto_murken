@@ -49,10 +49,6 @@ export function listVentas(filter?: VentasFilter): Promise<Venta[]> {
   return apiRequest<Venta[]>(query ? `/ventas?${query}` : '/ventas')
 }
 
-export function getVenta(id: number): Promise<Venta> {
-  return apiRequest<Venta>(`/ventas/${id}`)
-}
-
 export function createVenta(payload: VentaPayload): Promise<Venta> {
   return apiRequest<Venta>('/ventas', {
     method: 'POST',
