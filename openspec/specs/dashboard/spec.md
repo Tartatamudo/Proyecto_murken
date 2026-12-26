@@ -19,3 +19,45 @@ La aplicación SHALL mostrar en la ruta `/` (`DashboardView`) los avisos activos
 #### Scenario: Visibilidad inmediata de alerta activa en el Dashboard
 - **WHEN** existe al menos una alerta activa al cargar `/`
 - **THEN** el Dashboard destaca el listado de insumos bajo mínimo junto a los saldos globales y movimientos recientes
+
+### Requirement: Límite acotado de operaciones recientes en Dashboard
+El endpoint `GET /api/dashboard` SHALL aceptar `limiteOperaciones` (por defecto `10`, validado entre `1` y `50`) devolviendo las últimas entradas/salidas del Kardex ordenadas cronológicamente en orden descendente.
+
+#### Scenario: Respeto del límite de operaciones recientes
+- **WHEN** se consulta `GET /api/dashboard?limiteOperaciones=5` y existen más de 5 movimientos en Kardex
+- **THEN** el campo `operacionesRecientes` contiene exactamente los 5 movimientos más recientes
+
+### Requirement: Actualización sincronizada del estado de alertas y saldos en `/`
+La vista `DashboardView.vue` SHALL cargar `GET /api/dashboard` al montarse, sincronizar `useAlertasStore` y permitir recargar manualmente los datos sin perder la navegación de los 11 módulos.
+
+#### Scenario: Recarga manual de datos en Dashboard
+- **WHEN** el usuario hace clic en «Actualizar» en `/`
+- **THEN** el Dashboard vuelve a consultar `GET /api/dashboard` y muestra los valores actualizados
+
+### Requirement: Instantánea única en lectura consolidada del Dashboard
+`DashboardService` SHALL ejecutar la consolidación de alertas activas, saldos globales y operaciones recientes bajo aislamiento transaccional `REPEATABLE_READ` de solo lectura para mantener coherencia entre contadores, saldos y movimientos del Kardex frente a escrituras concurrentes.
+
+#### Scenario: Coherencia entre saldos y operaciones recientes bajo concurrencia
+- **WHEN** se consulta `GET /api/dashboard` de forma concurrente con una compra, producción, embarrilado o venta que confirma durante la lectura
+- **THEN** `alertasActivas`, `saldos` y `operacionesRecientes` reflejan exactamente la misma instantánea confirmada de base de datos
+
+### Requirement: Sidebar lateral agrupado para los 11 módulos permitidos
+La aplicación SHALL organizar la navegación global de los 11 módulos permitidos en un Sidebar lateral colapsable en escritorio y accesible como panel deslizable en móvil, agrupado en tres bloques funcionales (*Resumen*, *Día a día* y *Productos y recetas*).
+
+#### Scenario: Navegación completa a los 11 módulos desde Sidebar agrupado
+- **WHEN** el usuario navega por el Sidebar en escritorio o móvil
+- **THEN** visualiza únicamente los 11 módulos agrupados en *Resumen* (Inicio, Inventario, Alertas, Movimientos), *Día a día* (Compras, Producción, Barriles, Ventas) y *Productos y recetas* (Insumos, Cervezas, Recetas)
+
+### Requirement: Barra superior delgada con contexto y alertas
+La aplicación SHALL mantener una barra superior delgada con el botón de menú/colapso, logo de la marca (Murken), título de la vista activa y acceso rápido de alertas con badge numérico.
+
+#### Scenario: Barra superior sin desbordamiento horizontal ni enlaces duplicados
+- **WHEN** el usuario abre cualquier ruta del ERP en escritorio o móvil
+- **THEN** la barra superior permanece limpia en una sola línea sin repetir los 11 enlaces del Sidebar y mantiene visible el contador global de alertas
+
+### Requirement: Jerarquía visual de pirámide invertida en Dashboard
+La vista / (DashboardView.vue) SHALL priorizar los KPIs accionables clicables y una barra compacta de cuatro accesos operativos rápidos (*Registrar compra*, *Preparar cerveza*, *Embarrilar*, *Registrar venta*), presentar los avisos activos de stock mínimo inmediatamente visibles con nivel visual (stockActual / stockMinimo) y enlace directo a comprar el insumo, y evitar duplicar la lista completa de 11 módulos del Sidebar.
+
+#### Scenario: Acceso directo a compra desde un aviso activo en /
+- **WHEN** existe un insumo en alerta activa en / y el usuario hace clic en su acción directa de compra
+- **THEN** la aplicación navega a /compras preseleccionando el insumo correspondiente para facilitar su reposición inmediata

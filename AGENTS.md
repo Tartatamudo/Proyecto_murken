@@ -33,8 +33,14 @@ Queda estrictamente prohibido diseñar, sugerir, crear tablas, endpoints, rutas 
 
 ## 2. Arquitectura Modular y Aislamiento
 
-- **Monolito modular por vertical**: cada uno de los 11 módulos posee su propia carpeta en `backend/src/main/java/com/murken/erp/<modulo>/`, su carpeta en `frontend/src/modules/<modulo>/`, su especificación canónica en `openspec/specs/<modulo>/spec.md` y un `AGENTS.md` local dentro de su módulo.
-- **Regla de aislamiento**: ningún módulo accede directamente a repositorios ni tablas de otro módulo; la comunicación entre módulos ocurre únicamente mediante las APIs públicas de sus servicios de aplicación dentro de `@Transactional`.
+- **Monolito modular por vertical**: cada uno de los 11 módulos posee su propia carpeta en `backend/src/main/java/com/murken/erp/<modulo>/`, su carpeta en `frontend/src/modules/<modulo>/`, su especificación canónica en `openspec/specs/<modulo>/spec.md` y un `AGENTS.md` local dentro de su módulo (22 en total; deben preservarse intactos).
+- **Reglas jerárquicas**: antes de editar backend o frontend, respetar también `backend/AGENTS.md` y `frontend/AGENTS.md`.
+- **Regla de aislamiento**: ningún módulo accede directamente a repositorios ni tablas de otro módulo; la comunicación entre módulos ocurre únicamente mediante las APIs públicas de sus servicios de aplicación dentro de `@Transactional`. El aislamiento se verifica automáticamente mediante **ArchUnit** en la suite de tests.
+
+## 2.1 Base de Datos y Migraciones Flyway
+
+- **Inmutabilidad de Flyway**: las migraciones ya aplicadas (`V1__init.sql`, `V2__core_schema.sql`, `V3__hardening_alertas_check.sql`) son estrictamente inmutables. Todo cambio de esquema requiere una nueva migración `V<n>__<descripcion>.sql` compatible con **PostgreSQL 17** y **H2 en modo PostgreSQL**.
+- **Índices y unicidad**: toda columna de clave foránea (FK) DEBE tener su índice correspondiente. Los nombres de catálogo de entidades maestras deben garantizar unicidad insensible a mayúsculas/minúsculas mediante `UNIQUE (LOWER(nombre))` (o índice único funcional equivalente).
 
 ---
 
@@ -56,6 +62,7 @@ Queda estrictamente prohibido diseñar, sugerir, crear tablas, endpoints, rutas 
 - Solo varía el **nivel de razonamiento** (`Low`, `Medium`, `High`, `Extra`) según la complejidad de la tarea:
   - `spec-architect` (`.agents/agents/spec-architect/agent.md`): **Gemini 4 Neon — High** (subir a **Extra** en módulos críticos como Producción/Kardex/Barriles).
   - `backend-dev` (`.agents/agents/backend-dev/agent.md`): **Gemini 4 Neon — Medium** para CRUDs estándar; **High** para lógica transaccional crítica (Compras, Ventas, Producción «Preparar», Barriles, Kardex, Alertas).
+  - `db-architect` (`.agents/agents/db-architect/agent.md`): **Gemini 4 Neon — High** para migraciones Flyway, índices FK, constraints (`UNIQUE (LOWER(nombre))`, `CHECK`) y compatibilidad PostgreSQL 17 / H2.
   - `frontend-dev` (`.agents/agents/frontend-dev/agent.md`): **Gemini 4 Neon — Medium** para vistas, stores Pinia y tests; **Low** para ajustes visuales simples.
   - `qa-reviewer` (`.agents/agents/qa-reviewer/agent.md`): **Gemini 4 Neon — High**.
 - Al trabajar en un módulo específico, el agente debe respetar también el `AGENTS.md` local del módulo y su spec en `openspec/specs/<modulo>/spec.md`.
@@ -69,4 +76,4 @@ Queda estrictamente prohibido diseñar, sugerir, crear tablas, endpoints, rutas 
 3. `qa-reviewer` audita cumplimiento de la spec, aislamiento modular, ausencia de alcance excluido y ejecuta:
    - Backend: `cd backend && .\mvnw.cmd test`
    - Frontend: `cd frontend && npm run type-check && npx vitest run && npm run build`
-4. Una vez validado, se archiva el cambio en OpenSpec.
+4. Una vez validado, es **obligatorio** cerrar el cambio en OpenSpec: sincronizar los delta specs hacia `openspec/specs/*/spec.md` (`openspec-sync-specs`), verificar `openspec validate --specs` y archivar el cambio en `openspec/changes/archive/` (`openspec-archive-change`).

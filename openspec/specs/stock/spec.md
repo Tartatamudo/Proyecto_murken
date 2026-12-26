@@ -19,3 +19,31 @@ El sistema SHALL permitir filtrar los insumos del stock global por `soloEnAlerta
 #### Scenario: Filtrado de insumos bajo o en el mínimo
 - **WHEN** el usuario consulta `GET /api/stock/insumos?soloEnAlerta=true`
 - **THEN** el sistema devuelve únicamente insumos con `stockActual <= stockMinimo`
+
+### Requirement: Servicio interno agregado para Dashboard
+El módulo `stock` SHALL exponer `StockService` (solo lectura) para que `dashboard` obtenga los saldos globales sin acceder directamente a múltiples módulos de catálogo.
+
+#### Scenario: Obtención consolidada desde StockService
+- **WHEN** `dashboard` solicita el resumen de saldos globales a `StockService`
+- **THEN** recibe los listados vigentes de insumos, cervezas a granel y barriles llenos
+
+### Requirement: Vista unificada de tres secciones en frontend
+La vista `/stock` SHALL mostrar el stock global único separado en secciones claras para Insumos (con filtro «Solo en alerta»), Cervezas a granel (L) y Barriles llenos (`20/30/50 L`) con buscador unificado.
+
+#### Scenario: Cambio entre pestañas o filtros en la vista de stock
+- **WHEN** el usuario activa «Solo en alerta» en la vista `/stock`
+- **THEN** la sección de insumos muestra únicamente los ítems con alerta activa
+
+### Requirement: Instantánea única en lectura consolidada del stock global
+`StockService` SHALL ejecutar sus lecturas consolidadas bajo aislamiento transaccional `REPEATABLE_READ` de solo lectura para garantizar que insumos, cervezas a granel y barriles llenos respondan a una instantánea consistente cuando existan embarrilados, producciones o ventas concurrentes.
+
+#### Scenario: Lectura consolidada durante un embarrilado simultáneo
+- **WHEN** un cliente consulta `GET /api/stock` mientras otra transacción ejecuta y confirma un embarrilado desde cerveza a granel
+- **THEN** los saldos de `cervezas[]` y `barriles[]` devueltos en la misma respuesta corresponden al mismo punto consistente (ambos previos o ambos posteriores al embarrilado)
+
+### Requirement: Búsqueda con debounce y carga estable sin parpadeo en Stock
+La vista `/stock` SHALL aplicar un retardo (`debounce`) en el buscador unificado `q` y mantener visibles los resultados previos con indicador/skeleton sutil mientras actualiza datos, mostrando cantidades en formato numérico localizado legible (`es-CL`, decimales adaptativos y columnas `tabular-nums`) y badges uniformes en rojo para ítems `En alerta`.
+
+#### Scenario: Escritura continua en el buscador de Stock sin parpadeo brusco
+- **WHEN** el usuario escribe varios caracteres seguidos en el campo de búsqueda de `/stock`
+- **THEN** la vista consolida la consulta tras una breve pausa de escritura evitando ráfagas innecesarias y evitando desmontar el contenido previo de forma abrupta

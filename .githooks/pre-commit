@@ -1,0 +1,25 @@
+#!/bin/sh
+set -e
+
+branch=$(git symbolic-ref --short HEAD 2>/dev/null || true)
+if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
+  echo "ERROR (Gitflow): No está permitido hacer commit directamente en '$branch'." >&2
+  echo "Crea una rama feature/*, fix/*, chore/* o release/* desde 'develop' (o hotfix/* desde 'main')." >&2
+  exit 1
+fi
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+if echo "$staged" | grep -qE '^frontend/src/.*\.(ts|vue|js)$'; then
+  echo "[pre-commit] Ejecutando type-check en frontend..."
+  npm --prefix frontend run type-check
+fi
+
+if echo "$staged" | grep -qE '^backend/src/.*\.java$'; then
+  if command -v java >/dev/null 2>&1; then
+    echo "[pre-commit] Ejecutando test-compile en backend..."
+    ./backend/mvnw -f backend/pom.xml -q test-compile
+  fi
+fi
+
+exit 0

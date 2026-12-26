@@ -1,0 +1,25 @@
+{
+  "murken-erp-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python scripts/erp_guard.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "murken-erp-stop-gate": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python scripts/erp_stop_gate.py",
+        "timeout": 5
+      }
+    ]
+  }
+}

@@ -19,3 +19,31 @@ El sistema SHALL permitir anular una compra `ACTIVA` mediante `POST /api/compras
 #### Scenario: Rechazo de anulación cuando el stock ya fue consumido
 - **WHEN** se intenta anular una compra cuya `cantidad` supera el `stock_actual` disponible del insumo
 - **THEN** el sistema responde HTTP `409 Conflict` sin modificar la compra, el stock ni el Kardex
+
+### Requirement: Consulta filtrable e historial de compras
+El sistema SHALL permitir consultar compras mediante `GET /api/compras` (filtros `insumoId`, `estado`, `desde`, `hasta`) y `GET /api/compras/{id}` ordenadas por `fecha DESC`, exponiendo `costoUnitario`, `costoTotal`, `estado` y datos de anulación.
+
+#### Scenario: Rechazo de compra sobre insumo inactivo o inexistente
+- **WHEN** se envía `POST /api/compras` con un `insumoId` inexistente o inactivo
+- **THEN** el sistema responde HTTP `404 Not Found` o `409 Conflict` sin alterar inventarios
+
+### Requirement: Interfaz de registro y anulación de compras
+La vista `/compras` SHALL ofrecer un formulario con selector de insumos activos, cálculo asistido entre `costoUnitario` y `costoTotal`, historial filtrable y diálogo de anulación con motivo, refrescando el badge global de alertas tras cada operación.
+
+#### Scenario: Anulación exitosa desde la interfaz de compras
+- **WHEN** el usuario confirma la anulación de una compra activa ingresando el `motivo`
+- **THEN** la aplicación llama a `POST /api/compras/{id}/anular`, actualiza el listado a `ANULADA` y refresca `useAlertasStore`
+
+### Requirement: Validación matemática del costo total en compras
+Al registrar una compra (`POST /api/compras`), el sistema SHALL validar que `costoTotal` coincida con `cantidad × costoUnitario` redondeado con `RoundingMode.HALF_UP` a 2 decimales dentro de una tolerancia máxima de `±0.01`, rechazando discrepancias mayores sin alterar inventarios.
+
+#### Scenario: Rechazo de compra con costoTotal inconsistente
+- **WHEN** el cliente envía `POST /api/compras` con `cantidad = 10.000`, `costoUnitario = 1200.00` y `costoTotal = 1.00`
+- **THEN** el sistema responde HTTP `400 Bad Request` en formato `ProblemDetail` informando el error sobre `costoTotal` sin modificar stock ni Kardex
+
+### Requirement: Flujo operativo de dos columnas, preselección y feedback no intrusivo en Compras
+La vista `/compras` SHALL presentar en escritorio una disposición balanceada que mantenga visible el formulario de registro junto al historial reciente sin empujar la tabla fuera de pantalla, aceptar el query param opcional `?insumoId=` para preseleccionar un insumo activo desde el Dashboard, y confirmar operaciones mediante notificación tipo toast además de formato monetario `es-CL`.
+
+#### Scenario: Preselección automática desde enlace de alerta en Dashboard
+- **WHEN** el usuario navega a `/compras?insumoId=<id>` para un insumo activo existente
+- **THEN** el selector del formulario inicializa automáticamente ese insumo para registrar su compra

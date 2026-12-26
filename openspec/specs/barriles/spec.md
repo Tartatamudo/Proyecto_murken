@@ -19,3 +19,24 @@ El módulo `barriles` SHALL permitir anular un embarrilado `ACTIVO` mediante `PO
 #### Scenario: Rechazo de anulación cuando los barriles ya fueron vendidos
 - **WHEN** se intenta anular un embarrilado pero `barriles_stock.cantidad_llenos < embarrilado.cantidad_barriles`
 - **THEN** el sistema responde HTTP `409 Conflict` protegiendo la integridad del stock
+
+### Requirement: Consulta de stock de barriles llenos e historial de embarrilados
+El sistema SHALL exponer `GET /api/barriles/stock` (filtrable por `cervezaId` y `capacidadLitros`) y `GET /api/barriles/embarrilados` (filtrable por `cervezaId`, `estado`, `desde`, `hasta`) ordenados cronológicamente.
+
+#### Scenario: Creación automática de fila en barriles_stock al primer embarrilado
+- **WHEN** se embarrila por primera vez una combinación `(cervezaId, capacidadLitros)` válida
+- **THEN** el sistema crea el registro en `barriles_stock` con la cantidad resultante y devuelve HTTP `201 Created`
+
+### Requirement: Vista de barriles llenos y formulario de embarrilado en UI
+La vista `/barriles` SHALL mostrar los saldos actuales por cerveza y capacidad cerrada (`20`, `30`, `50 L`), calcular previamente litros requeridos frente al granel disponible y permitir embarrilar o anular registros activos con motivo.
+
+#### Scenario: Anulación exitosa de embarrilado desde UI
+- **WHEN** el usuario anula un embarrilado activo ingresando un motivo y hay barriles llenos suficientes
+- **THEN** la aplicación actualiza a `ANULADO`, restaura los litros a granel y actualiza el listado de stock de barriles
+
+### Requirement: Disposición paralela, estado vacío guiado y formato uniforme en Barriles
+La vista `/barriles` SHALL presentar en escritorio el formulario de embarrilado junto al stock de barriles llenos (`20 / 30 / 50 L`) e historial, incluir en su estado vacío de stock un acceso directo al módulo de Producción para generar cerveza a granel y emitir confirmación por toast tras embarrilar o anular.
+
+#### Scenario: Estado vacío accionable sin barriles llenos registrados
+- **WHEN** no existen registros en `barriles_stock` al abrir `/barriles`
+- **THEN** el estado vacío informa que aún no hay barriles llenos e incluye un enlace directo hacia `/produccion`

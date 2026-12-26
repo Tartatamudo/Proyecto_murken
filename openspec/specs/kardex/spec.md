@@ -19,3 +19,24 @@ El módulo `kardex` SHALL exponer `GET /api/kardex` en modo solo lectura paginad
 #### Scenario: Consulta filtrada por origen y rango de fechas
 - **WHEN** el usuario consulta `GET /api/kardex` aplicando filtros de tipo e intervalo temporal
 - **THEN** el sistema responde HTTP `200 OK` con la página ordenada cronológicamente en orden descendente
+
+### Requirement: API interna de registro en Kardex para los 3 tipos de ítem
+El módulo `kardex` SHALL exponer `KardexService` (`registrarEntradaInsumo`, `registrarSalidaInsumo`, `registrarEntradaCerveza`, `registrarSalidaCerveza`, `registrarEntradaBarril`, `registrarSalidaBarril` y `listarRecientes`) para ejecutarse dentro de las transacciones de otros módulos.
+
+#### Scenario: Rechazo de registro con origen o referencia inválida
+- **WHEN** se intenta registrar un movimiento con `cantidad <= 0` o más de un identificador de ítem
+- **THEN** el sistema rechaza la operación sin persistir el movimiento
+
+### Requirement: Vista paginada de movimientos en frontend
+El sistema SHALL presentar en `/kardex` una tabla paginada con filtros por `itemTipo`, `tipoMovimiento`, `origenTipo` y rango de fechas, mostrando fecha, ítem, unidad, movimiento, origen, cantidad y saldo resultante.
+
+#### Scenario: Cambio de filtro y paginación en Kardex
+- **WHEN** el usuario selecciona `origenTipo = PRODUCCION` en la vista `/kardex`
+- **THEN** la aplicación consulta `GET /api/kardex?origenTipo=PRODUCCION&page=0&size=25` y actualiza la tabla
+
+### Requirement: Etiquetas legibles de origen y formato numérico consistente en Kardex
+Las vistas que muestran movimientos de Kardex (`/kardex` y sección de operaciones recientes en `/`) SHALL mostrar etiquetas legibles compartidas para `origenTipo` (por ejemplo, `Anulación embarrilado` en lugar de `ANULACION_EMBARRILADO`), cantidades en formato localizado `es-CL` con alineación tabular (`tabular-nums`) y badge discreto neutro para modo de solo lectura.
+
+#### Scenario: Lectura homogénea de movimientos en Dashboard y Kardex
+- **WHEN** existe un movimiento `ANULACION_EMBARRILADO` visible tanto en `/` como en `/kardex`
+- **THEN** ambas vistas presentan la misma etiqueta legible y el mismo formato numérico localizado

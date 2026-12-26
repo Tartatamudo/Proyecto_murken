@@ -19,3 +19,24 @@ Si uno o más insumos de la receta tienen saldo disponible menor al requerido, e
 #### Scenario: Falta uno o más insumos al presionar «Preparar»
 - **WHEN** al menos un insumo requerido supera su `stock_actual` al invocar `POST /api/producciones/preparar`
 - **THEN** el sistema responde HTTP `409 Conflict` indicando cada insumo faltante (`insumoId`, `nombre`, `unidadMedida`, `requerido`, `disponible`, `faltante`) y los saldos permanecen intactos
+
+### Requirement: Previsualización de disponibilidad e historial de preparaciones
+El sistema SHALL exponer `GET /api/producciones` (filtrable por `recetaId`, `cervezaId`, `desde`, `hasta`), `GET /api/producciones/{id}` y `GET /api/producciones/previsualizar/{recetaId}` para consultar disponibilidad sin modificar stock.
+
+#### Scenario: Previsualización detecta faltantes antes de preparar
+- **WHEN** se consulta `GET /api/producciones/previsualizar/{recetaId}` y faltan ingredientes
+- **THEN** el sistema responde HTTP `200 OK` con `puedePreparar = false` y el detalle completo `faltantes[]`
+
+### Requirement: Botón «Preparar» y despliegue claro de faltantes en frontend
+La vista `/produccion` SHALL mostrar recetas activas con su botón «Preparar»; ante HTTP `409` debe renderizar una tabla con cada insumo faltante (`requerido`, `disponible`, `faltante`) y ante `201` actualizar historial y alertas activas.
+
+#### Scenario: Visualización de faltantes tras respuesta 409 en «Preparar»
+- **WHEN** el usuario hace clic en «Preparar» y el backend retorna `409 Conflict` con `faltantes[]`
+- **THEN** la interfaz muestra la tabla de faltantes sin recargar ni perder la selección de receta
+
+### Requirement: Flujo guiado de «Preparar», estado vacío accionable y feedback en Producción
+La vista `/produccion` SHALL destacar el flujo secuencial de selección de receta, verificación previa de disponibilidad de insumos y botón primario «Preparar» con el rendimiento esperado, ofrecer enlace directo a `/recetas` cuando no existan recetas activas y notificar cocciones exitosas vía toast manteniendo el historial de preparaciones actualizado.
+
+#### Scenario: Estado sin recetas activas disponibles para preparar
+- **WHEN** no existen recetas activas cargadas en `/produccion`
+- **THEN** la vista muestra una guía clara con enlace directo hacia `/recetas` para configurar una fórmula antes de producir
