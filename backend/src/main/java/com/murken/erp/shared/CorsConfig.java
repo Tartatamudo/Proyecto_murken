@@ -23,6 +23,12 @@ public class CorsConfig implements WebMvcConfigurer {
         registry.addMapping("/api/**")
                 .allowedOriginPatterns(allowedOriginPatterns)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "OPTIONS")
-                .allowedHeaders("*");
+                .allowedHeaders("*")
+                .exposedHeaders(
+                        PaginacionUtils.HEADER_PAGE,
+                        PaginacionUtils.HEADER_SIZE,
+                        PaginacionUtils.HEADER_TOTAL_COUNT,
+                        PaginacionUtils.HEADER_TOTAL_PAGES
+                );
     }
 }

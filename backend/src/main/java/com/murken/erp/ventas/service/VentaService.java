@@ -27,7 +27,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -37,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class VentaService {
 
+    private static final Logger log = LoggerFactory.getLogger(VentaService.class);
     private static final int MAX_DESCRIPCION_KARDEX = 255;
     private static final BigDecimal TOLERANCIA_TOTAL = new BigDecimal("0.01");
 
@@ -71,7 +77,57 @@ public class VentaService {
             throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
         }
 
-        Specification<Venta> spec = (root, query, cb) -> {
+        Specification<Venta> spec = construirSpecification(cervezaId, tipoVenta, estado, desde, hasta);
+        Sort orden = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
+        List<Venta> ventas = ventaRepository.findAll(spec, orden);
+        if (ventas.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> cervezaIds = ventas.stream()
+                .map(Venta::getCervezaId)
+                .collect(Collectors.toSet());
+        Map<Long, String> cervezasPorId = cervezaService.obtenerPorIds(cervezaIds).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().nombre()));
+
+        return ventas.stream()
+                .map(venta -> VentaResponse.from(venta, cervezasPorId.get(venta.getCervezaId()), null, null))
+                .toList();
+    }
+
+    public Page<VentaResponse> listar(
+            Long cervezaId,
+            TipoVenta tipoVenta,
+            EstadoVenta estado,
+            OffsetDateTime desde,
+            OffsetDateTime hasta,
+            Pageable pageable
+    ) {
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
+        }
+
+        Specification<Venta> spec = construirSpecification(cervezaId, tipoVenta, estado, desde, hasta);
+        Page<Venta> pagina = ventaRepository.findAll(spec, pageable);
+        if (pagina.isEmpty()) {
+            return pagina.map(venta -> VentaResponse.from(venta, null, null, null));
+        }
+        Set<Long> cervezaIds = pagina.getContent().stream()
+                .map(Venta::getCervezaId)
+                .collect(Collectors.toSet());
+        Map<Long, String> cervezasPorId = cervezaService.obtenerPorIds(cervezaIds).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().nombre()));
+        return pagina.map(venta -> VentaResponse.from(venta, cervezasPorId.get(venta.getCervezaId()), null, null));
+    }
+
+    private Specification<Venta> construirSpecification(
+            Long cervezaId,
+            TipoVenta tipoVenta,
+            EstadoVenta estado,
+            OffsetDateTime desde,
+            OffsetDateTime hasta
+    ) {
+        return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (cervezaId != null) {
                 predicates.add(cb.equal(root.get("cervezaId"), cervezaId));
@@ -90,19 +146,6 @@ public class VentaService {
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
-
-        Sort orden = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
-        List<Venta> ventas = ventaRepository.findAll(spec, orden);
-        if (ventas.isEmpty()) {
-            return List.of();
-        }
-
-        Map<Long, String> cervezasPorId = cervezaService.listar(null, null).stream()
-                .collect(Collectors.toMap(CervezaResponse::id, CervezaResponse::nombre));
-
-        return ventas.stream()
-                .map(venta -> VentaResponse.from(venta, cervezasPorId.get(venta.getCervezaId()), null, null))
-                .toList();
     }
 
     public VentaResponse obtenerPorId(Long id) {
@@ -155,6 +198,13 @@ public class VentaService {
                     actualizada.stockLitros(),
                     construirDescripcionAnulacion(anulada)
             );
+            log.info(
+                    "evento=venta_anulada ventaId={} tipoVenta={} cervezaId={} actor={}",
+                    anulada.getId(),
+                    anulada.getTipoVenta(),
+                    anulada.getCervezaId(),
+                    anulada.getAnuladoPor()
+            );
             return VentaResponse.from(anulada, actualizada.nombre(), actualizada.stockLitros(), null);
         }
 
@@ -169,6 +219,13 @@ public class VentaService {
                 BigDecimal.valueOf(anulada.getCantidadBarriles()),
                 BigDecimal.valueOf(barrilActualizado.cantidadLlenos()),
                 construirDescripcionAnulacion(anulada)
+        );
+        log.info(
+                "evento=venta_anulada ventaId={} tipoVenta={} cervezaId={} actor={}",
+                anulada.getId(),
+                anulada.getTipoVenta(),
+                anulada.getCervezaId(),
+                anulada.getAnuladoPor()
         );
         return VentaResponse.from(anulada, barrilActualizado.cervezaNombre(), null, barrilActualizado.cantidadLlenos());
     }
@@ -194,6 +251,16 @@ public class VentaService {
                 guardada.getLitros(),
                 actualizada.stockLitros(),
                 construirDescripcionVentaGranel(guardada, actualizada)
+        );
+        log.info(
+                "evento=venta_registrada ventaId={} tipoVenta={} cervezaId={} litros={} cantidadBarriles={} precioTotal={} actor={}",
+                guardada.getId(),
+                guardada.getTipoVenta(),
+                guardada.getCervezaId(),
+                guardada.getLitros(),
+                guardada.getCantidadBarriles(),
+                guardada.getPrecioTotal(),
+                guardada.getCreatedBy()
         );
 
         return VentaResponse.from(guardada, actualizada.nombre(), actualizada.stockLitros(), null);
@@ -232,6 +299,16 @@ public class VentaService {
                 BigDecimal.valueOf(cantidadBarriles),
                 BigDecimal.valueOf(barrilActualizado.cantidadLlenos()),
                 construirDescripcionVentaBarril(guardada, cerveza)
+        );
+        log.info(
+                "evento=venta_registrada ventaId={} tipoVenta={} cervezaId={} litros={} cantidadBarriles={} precioTotal={} actor={}",
+                guardada.getId(),
+                guardada.getTipoVenta(),
+                guardada.getCervezaId(),
+                guardada.getLitros(),
+                guardada.getCantidadBarriles(),
+                guardada.getPrecioTotal(),
+                guardada.getCreatedBy()
         );
 
         return VentaResponse.from(guardada, cerveza.nombre(), null, barrilActualizado.cantidadLlenos());

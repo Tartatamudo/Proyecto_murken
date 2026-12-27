@@ -26,10 +26,16 @@ import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -39,6 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class BarrilService {
 
+    private static final Logger log = LoggerFactory.getLogger(BarrilService.class);
     private static final int MAX_DESCRIPCION_KARDEX = 255;
 
     private final BarrilStockRepository barrilStockRepository;
@@ -79,7 +86,37 @@ public class BarrilService {
             return List.of();
         }
 
-        Map<Long, String> cervezasPorId = cargarNombresCerveza();
+        Map<Long, String> cervezasPorId = cargarNombresCerveza(
+                stock.stream().map(BarrilStock::getCervezaId).collect(Collectors.toSet())
+        );
+        return stock.stream()
+                .map(item -> BarrilStockResponse.from(item, cervezasPorId.get(item.getCervezaId())))
+                .toList();
+    }
+
+    public List<BarrilStockResponse> listarStockPorCervezas(
+            Collection<Long> cervezaIds,
+            CapacidadBarril capacidadLitros
+    ) {
+        if (cervezaIds == null || cervezaIds.isEmpty()) {
+            return List.of();
+        }
+        Specification<BarrilStock> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(root.get("cervezaId").in(cervezaIds));
+            if (capacidadLitros != null) {
+                predicates.add(cb.equal(root.get("capacidadLitros"), capacidadLitros));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+        Sort orden = Sort.by(Sort.Order.asc("cervezaId"), Sort.Order.asc("capacidadLitros"));
+        List<BarrilStock> stock = barrilStockRepository.findAll(spec, orden);
+        if (stock.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, String> cervezasPorId = cargarNombresCerveza(
+                stock.stream().map(BarrilStock::getCervezaId).collect(Collectors.toSet())
+        );
         return stock.stream()
                 .map(item -> BarrilStockResponse.from(item, cervezasPorId.get(item.getCervezaId())))
                 .toList();
@@ -95,7 +132,51 @@ public class BarrilService {
             throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
         }
 
-        Specification<Embarrilado> spec = (root, query, cb) -> {
+        Specification<Embarrilado> spec = construirSpecificationEmbarrilados(cervezaId, estado, desde, hasta);
+        Sort orden = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
+        List<Embarrilado> embarrilados = embarriladoRepository.findAll(spec, orden);
+        if (embarrilados.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, String> cervezasPorId = cargarNombresCerveza(
+                embarrilados.stream().map(Embarrilado::getCervezaId).collect(Collectors.toSet())
+        );
+        return embarrilados.stream()
+                .map(item -> EmbarriladoResponse.from(item, cervezasPorId.get(item.getCervezaId()), null, null))
+                .toList();
+    }
+
+    public Page<EmbarriladoResponse> listarEmbarrilados(
+            Long cervezaId,
+            EstadoEmbarrilado estado,
+            OffsetDateTime desde,
+            OffsetDateTime hasta,
+            Pageable pageable
+    ) {
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
+        }
+
+        Specification<Embarrilado> spec = construirSpecificationEmbarrilados(cervezaId, estado, desde, hasta);
+        Page<Embarrilado> pagina = embarriladoRepository.findAll(spec, pageable);
+        if (pagina.isEmpty()) {
+            return pagina.map(item -> EmbarriladoResponse.from(item, null, null, null));
+        }
+
+        Map<Long, String> cervezasPorId = cargarNombresCerveza(
+                pagina.getContent().stream().map(Embarrilado::getCervezaId).collect(Collectors.toSet())
+        );
+        return pagina.map(item -> EmbarriladoResponse.from(item, cervezasPorId.get(item.getCervezaId()), null, null));
+    }
+
+    private Specification<Embarrilado> construirSpecificationEmbarrilados(
+            Long cervezaId,
+            EstadoEmbarrilado estado,
+            OffsetDateTime desde,
+            OffsetDateTime hasta
+    ) {
+        return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (cervezaId != null) {
                 predicates.add(cb.equal(root.get("cervezaId"), cervezaId));
@@ -111,17 +192,6 @@ public class BarrilService {
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
-
-        Sort orden = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
-        List<Embarrilado> embarrilados = embarriladoRepository.findAll(spec, orden);
-        if (embarrilados.isEmpty()) {
-            return List.of();
-        }
-
-        Map<Long, String> cervezasPorId = cargarNombresCerveza();
-        return embarrilados.stream()
-                .map(item -> EmbarriladoResponse.from(item, cervezasPorId.get(item.getCervezaId()), null, null))
-                .toList();
     }
 
     public EmbarriladoResponse obtenerEmbarriladoPorId(Long id) {
@@ -190,6 +260,14 @@ public class BarrilService {
                 BigDecimal.valueOf(barrilStock.getCantidadLlenos()),
                 construirDescripcionEmbarriladoBarril(guardado, cervezaActualizada)
         );
+        log.info(
+                "evento=embarrilado_registrado embarriladoId={} cervezaId={} capacidadLitros={} cantidadBarriles={} actor={}",
+                guardado.getId(),
+                guardado.getCervezaId(),
+                guardado.getCapacidadLitros().getLitros(),
+                guardado.getCantidadBarriles(),
+                guardado.getCreatedBy()
+        );
 
         return EmbarriladoResponse.from(
                 guardado,
@@ -245,6 +323,13 @@ public class BarrilService {
                 anulado.getLitrosTotales(),
                 cervezaActualizada.stockLitros(),
                 construirDescripcionAnulacionCerveza(anulado, cervezaActualizada)
+        );
+        log.info(
+                "evento=embarrilado_anulado embarriladoId={} cervezaId={} cantidadBarriles={} actor={}",
+                anulado.getId(),
+                anulado.getCervezaId(),
+                anulado.getCantidadBarriles(),
+                anulado.getAnuladoPor()
         );
 
         return EmbarriladoResponse.from(
@@ -304,9 +389,9 @@ public class BarrilService {
         return BarrilStockResponse.from(guardado, cerveza.nombre());
     }
 
-    private Map<Long, String> cargarNombresCerveza() {
-        return cervezaService.listar(null, null).stream()
-                .collect(Collectors.toMap(CervezaResponse::id, CervezaResponse::nombre));
+    private Map<Long, String> cargarNombresCerveza(Set<Long> cervezaIds) {
+        return cervezaService.obtenerPorIds(cervezaIds).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().nombre()));
     }
 
     private static String construirDescripcionEmbarriladoCerveza(Embarrilado embarrilado, CervezaResponse cerveza) {

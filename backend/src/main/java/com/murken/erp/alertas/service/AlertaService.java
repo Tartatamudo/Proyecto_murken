@@ -13,9 +13,13 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class AlertaService {
+
+    private static final Logger log = LoggerFactory.getLogger(AlertaService.class);
 
     private final AlertaRepository alertaRepository;
     private final InsumoService insumoService;
@@ -41,7 +47,9 @@ public class AlertaService {
             if (activa.isPresent()) {
                 AlertaStock alerta = activa.get();
                 alerta.resolver(OffsetDateTime.now(ZoneOffset.UTC));
-                alertaRepository.saveAndFlush(alerta);
+                AlertaStock resuelta = alertaRepository.saveAndFlush(alerta);
+                log.info("evento=alerta_resuelta alertaId={} insumoId={} motivo=insumo_inactivo",
+                        resuelta.getId(), insumoId);
             }
             return;
         }
@@ -55,7 +63,9 @@ public class AlertaService {
                 alertaRepository.saveAndFlush(alerta);
             } else {
                 AlertaStock nueva = AlertaStock.crearActiva(insumoId, insumo.stockActual(), insumo.stockMinimo());
-                alertaRepository.saveAndFlush(nueva);
+                AlertaStock guardada = alertaRepository.saveAndFlush(nueva);
+                log.info("evento=alerta_creada alertaId={} insumoId={} stockActual={} stockMinimo={}",
+                        guardada.getId(), insumoId, insumo.stockActual(), insumo.stockMinimo());
             }
             return;
         }
@@ -63,7 +73,8 @@ public class AlertaService {
         if (activa.isPresent()) {
             AlertaStock alerta = activa.get();
             alerta.resolver(OffsetDateTime.now(ZoneOffset.UTC));
-            alertaRepository.saveAndFlush(alerta);
+            AlertaStock resuelta = alertaRepository.saveAndFlush(alerta);
+            log.info("evento=alerta_resuelta alertaId={} insumoId={}", resuelta.getId(), insumoId);
         }
     }
 
@@ -85,12 +96,34 @@ public class AlertaService {
             return List.of();
         }
 
-        Map<Long, InsumoResponse> insumosPorId = insumoService.listar(null, null).stream()
-                .collect(Collectors.toMap(InsumoResponse::id, Function.identity()));
+        Set<Long> insumoIds = alertas.stream()
+                .map(AlertaStock::getInsumoId)
+                .collect(Collectors.toSet());
+        Map<Long, InsumoResponse> insumosPorId = insumoService.obtenerPorIds(insumoIds);
 
         return alertas.stream()
                 .map(alerta -> toResponse(alerta, insumosPorId.get(alerta.getInsumoId())))
                 .toList();
+    }
+
+    public Page<AlertaResponse> listarPorEstado(FiltroEstadoAlerta filtro, Pageable pageable) {
+        FiltroEstadoAlerta filtroEfectivo = (filtro != null) ? filtro : FiltroEstadoAlerta.ACTIVA;
+        Page<AlertaStock> pagina = switch (filtroEfectivo) {
+            case ACTIVA -> alertaRepository.findByEstadoOrderByCreadaEnDescIdDesc(EstadoAlerta.ACTIVA, pageable);
+            case RESUELTA -> alertaRepository.findByEstadoOrderByCreadaEnDescIdDesc(EstadoAlerta.RESUELTA, pageable);
+            case TODAS -> alertaRepository.findAllByOrderByCreadaEnDescIdDesc(pageable);
+        };
+
+        if (pagina.isEmpty()) {
+            return pagina.map(alerta -> toResponse(alerta, null));
+        }
+
+        Set<Long> insumoIds = pagina.getContent().stream()
+                .map(AlertaStock::getInsumoId)
+                .collect(Collectors.toSet());
+        Map<Long, InsumoResponse> insumosPorId = insumoService.obtenerPorIds(insumoIds);
+
+        return pagina.map(alerta -> toResponse(alerta, insumosPorId.get(alerta.getInsumoId())));
     }
 
     public List<AlertaResponse> listarActivas() {

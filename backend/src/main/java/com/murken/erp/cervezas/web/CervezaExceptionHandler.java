@@ -7,7 +7,6 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -36,16 +35,6 @@ public class CervezaExceptionHandler {
         problem.setProperty("cervezaId", ex.getCervezaId());
         problem.setProperty("stockLitros", ex.getStockLitros());
         problem.setProperty("litrosSolicitados", ex.getLitrosSolicitados());
-        return problem;
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ProblemDetail handleNotReadable(HttpMessageNotReadableException ex) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.BAD_REQUEST,
-                "El cuerpo de la solicitud JSON es inválido o tiene un formato incorrecto"
-        );
-        problem.setTitle("Datos inválidos");
         return problem;
     }
 }

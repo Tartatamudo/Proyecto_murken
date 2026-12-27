@@ -224,10 +224,10 @@ class RecetaServiceTest {
 
         when(recetaRepository.findWithInsumosById(4L)).thenReturn(Optional.of(receta));
         when(cervezaService.obtenerPorId(12L)).thenReturn(cerveza(12L, "Murken Porter"));
-        when(insumoService.listar(null, null)).thenReturn(List.of(
-                insumo(10L, "Malta Base", UnidadMedida.KG),
-                insumo(20L, "Lúpulo Fuggle", UnidadMedida.G),
-                insumo(30L, "Levadura Ale", UnidadMedida.UNIDAD)
+        when(insumoService.obtenerPorIds(any())).thenReturn(Map.of(
+                10L, insumo(10L, "Malta Base", UnidadMedida.KG),
+                20L, insumo(20L, "Lúpulo Fuggle", UnidadMedida.G),
+                30L, insumo(30L, "Levadura Ale", UnidadMedida.UNIDAD)
         ));
 
         RecetaProduccionDto dto = recetaService.obtenerRecetaParaProduccion(4L);
@@ -258,13 +258,12 @@ class RecetaServiceTest {
         Receta r2 = new Receta("Stout Oscura", 11L, new BigDecimal("80.000"), Map.of(1L, BigDecimal.TEN));
         ReflectionTestUtils.setField(r2, "id", 2L);
 
-        when(recetaRepository.findAllByOrderByNombreAsc()).thenReturn(List.of(r1, r2));
-        when(cervezaService.listar(null, null)).thenReturn(List.of(
-                cerveza(10L, "Murken IPA"),
-                cerveza(11L, "Murken Stout")
+        when(recetaRepository.findByNombreContainingIgnoreCaseOrderByNombreAsc("ipa")).thenReturn(List.of(r1));
+        when(cervezaService.obtenerPorIds(any())).thenReturn(Map.of(
+                10L, cerveza(10L, "Murken IPA")
         ));
-        when(insumoService.listar(null, null)).thenReturn(List.of(
-                insumo(1L, "Malta Pale", UnidadMedida.KG)
+        when(insumoService.obtenerPorIds(any())).thenReturn(Map.of(
+                1L, insumo(1L, "Malta Pale", UnidadMedida.KG)
         ));
 
         List<RecetaResponse> filtradas = recetaService.listar(null, null, "  ipa ");

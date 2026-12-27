@@ -9,7 +9,11 @@ import com.murken.erp.cervezas.repository.CervezaRepository;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +50,15 @@ public class CervezaService {
         Cerveza cerveza = cervezaRepository.findById(id)
                 .orElseThrow(() -> new CervezaNotFoundException(id));
         return CervezaResponse.from(cerveza);
+    }
+
+    public Map<Long, CervezaResponse> obtenerPorIds(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        return cervezaRepository.findAllById(ids).stream()
+                .map(CervezaResponse::from)
+                .collect(Collectors.toMap(CervezaResponse::id, Function.identity()));
     }
 
     @Transactional

@@ -15,13 +15,13 @@ import com.murken.erp.recetas.dto.RecetaRequest;
 import com.murken.erp.recetas.dto.RecetaResponse;
 import com.murken.erp.recetas.repository.RecetaRepository;
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,32 +45,25 @@ public class RecetaService {
     }
 
     public List<RecetaResponse> listar(Boolean activa, Long cervezaId, String q) {
-        List<Receta> recetas;
-        if (activa == null && cervezaId == null) {
-            recetas = recetaRepository.findAllByOrderByNombreAsc();
-        } else if (activa != null && cervezaId == null) {
-            recetas = recetaRepository.findByActivaOrderByNombreAsc(activa);
-        } else if (activa == null) {
-            recetas = recetaRepository.findByCervezaIdOrderByNombreAsc(cervezaId);
-        } else {
-            recetas = recetaRepository.findByActivaAndCervezaIdOrderByNombreAsc(activa, cervezaId);
-        }
-
-        if (q != null && !q.isBlank()) {
-            String termino = q.trim().toLowerCase(Locale.ROOT);
-            recetas = recetas.stream()
-                    .filter(receta -> receta.getNombre().toLowerCase(Locale.ROOT).contains(termino))
-                    .toList();
-        }
+        String termino = (q == null || q.isBlank()) ? null : q.trim();
+        List<Receta> recetas = buscarRecetasFiltradas(activa, cervezaId, termino);
 
         if (recetas.isEmpty()) {
             return List.of();
         }
 
-        Map<Long, String> cervezasPorId = cervezaService.listar(null, null).stream()
-                .collect(Collectors.toMap(CervezaResponse::id, CervezaResponse::nombre));
-        Map<Long, InsumoResponse> insumosPorId = insumoService.listar(null, null).stream()
-                .collect(Collectors.toMap(InsumoResponse::id, Function.identity()));
+        Set<Long> cervezaIds = new HashSet<>();
+        Set<Long> insumoIds = new HashSet<>();
+        for (Receta receta : recetas) {
+            cervezaIds.add(receta.getCervezaId());
+            for (RecetaInsumo item : receta.getInsumos()) {
+                insumoIds.add(item.getInsumoId());
+            }
+        }
+
+        Map<Long, String> cervezasPorId = cervezaService.obtenerPorIds(cervezaIds).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().nombre()));
+        Map<Long, InsumoResponse> insumosPorId = insumoService.obtenerPorIds(insumoIds);
 
         return recetas.stream()
                 .map(receta -> RecetaResponse.from(
@@ -79,6 +72,38 @@ public class RecetaService {
                         insumosPorId
                 ))
                 .toList();
+    }
+
+    public Map<Long, String> obtenerNombresPorIds(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        return recetaRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(Receta::getId, Receta::getNombre));
+    }
+
+    private List<Receta> buscarRecetasFiltradas(Boolean activa, Long cervezaId, String termino) {
+        if (termino == null) {
+            if (activa == null && cervezaId == null) {
+                return recetaRepository.findAllByOrderByNombreAsc();
+            } else if (activa != null && cervezaId == null) {
+                return recetaRepository.findByActivaOrderByNombreAsc(activa);
+            } else if (activa == null) {
+                return recetaRepository.findByCervezaIdOrderByNombreAsc(cervezaId);
+            } else {
+                return recetaRepository.findByActivaAndCervezaIdOrderByNombreAsc(activa, cervezaId);
+            }
+        }
+        if (activa == null && cervezaId == null) {
+            return recetaRepository.findByNombreContainingIgnoreCaseOrderByNombreAsc(termino);
+        } else if (activa != null && cervezaId == null) {
+            return recetaRepository.findByActivaAndNombreContainingIgnoreCaseOrderByNombreAsc(activa, termino);
+        } else if (activa == null) {
+            return recetaRepository.findByCervezaIdAndNombreContainingIgnoreCaseOrderByNombreAsc(cervezaId, termino);
+        }
+        return recetaRepository.findByActivaAndCervezaIdAndNombreContainingIgnoreCaseOrderByNombreAsc(
+                activa, cervezaId, termino
+        );
     }
 
     public RecetaResponse obtenerPorId(Long id) {
@@ -199,14 +224,10 @@ public class RecetaService {
     }
 
     private Map<Long, InsumoResponse> cargarInsumosPorId(Receta receta) {
-        Map<Long, InsumoResponse> insumosPorId = new HashMap<>(
-                insumoService.listar(null, null).stream()
-                        .collect(Collectors.toMap(InsumoResponse::id, Function.identity()))
-        );
-        for (RecetaInsumo item : receta.getInsumos()) {
-            insumosPorId.computeIfAbsent(item.getInsumoId(), insumoService::obtenerPorId);
-        }
-        return insumosPorId;
+        Set<Long> insumoIds = receta.getInsumos().stream()
+                .map(RecetaInsumo::getInsumoId)
+                .collect(Collectors.toSet());
+        return insumoService.obtenerPorIds(insumoIds);
     }
 
     private Map<Long, InsumoResponse> validarYObtenerInsumosActivos(Iterable<Long> insumoIds) {

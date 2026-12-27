@@ -1,5 +1,6 @@
 package com.murken.erp.kardex.service;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +19,8 @@ public interface KardexBarrilLookup {
     }
 
     Map<Long, KardexBarrilInfo> obtenerTodos();
+
+    Map<Long, KardexBarrilInfo> obtenerPorIds(Collection<Long> barrilStockIds);
 
     List<Long> buscarBarrilStockIds(Long cervezaId, Integer capacidadLitros);
 }

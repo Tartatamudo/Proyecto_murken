@@ -29,6 +29,20 @@ public interface RecetaRepository extends JpaRepository<Receta, Long> {
     List<Receta> findByActivaAndCervezaIdOrderByNombreAsc(boolean activa, Long cervezaId);
 
     @EntityGraph(attributePaths = "insumos")
+    List<Receta> findByNombreContainingIgnoreCaseOrderByNombreAsc(String q);
+
+    @EntityGraph(attributePaths = "insumos")
+    List<Receta> findByActivaAndNombreContainingIgnoreCaseOrderByNombreAsc(boolean activa, String q);
+
+    @EntityGraph(attributePaths = "insumos")
+    List<Receta> findByCervezaIdAndNombreContainingIgnoreCaseOrderByNombreAsc(Long cervezaId, String q);
+
+    @EntityGraph(attributePaths = "insumos")
+    List<Receta> findByActivaAndCervezaIdAndNombreContainingIgnoreCaseOrderByNombreAsc(
+            boolean activa, Long cervezaId, String q
+    );
+
+    @EntityGraph(attributePaths = "insumos")
     Optional<Receta> findWithInsumosById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

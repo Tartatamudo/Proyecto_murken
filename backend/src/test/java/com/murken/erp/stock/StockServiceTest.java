@@ -159,11 +159,16 @@ class StockServiceTest {
         when(barrilService.listarStock(10L, CapacidadBarril.L20)).thenReturn(List.of(
                 barril(1L, 10L, "Murken IPA", 20, 2, "40.000")
         ));
-        when(barrilService.listarStock(null, CapacidadBarril.L30)).thenReturn(List.of(
-                barril(2L, 10L, "Murken IPA", 30, 3, "90.000"),
-                barril(3L, 20L, "Patagonia Stout", 30, 1, "30.000")
+        when(cervezaService.listar(null, "ipa")).thenReturn(List.of(
+                cerveza(10L, "Murken IPA", "IPA", "45.000", true)
         ));
-        when(barrilService.listarStock(20L, CapacidadBarril.L50)).thenReturn(List.of(
+        when(barrilService.listarStockPorCervezas(java.util.Set.of(10L), CapacidadBarril.L30)).thenReturn(List.of(
+                barril(2L, 10L, "Murken IPA", 30, 3, "90.000")
+        ));
+        when(cervezaService.listar(null, "STOUT")).thenReturn(List.of(
+                cerveza(20L, "Patagonia Stout", "Stout", "80.000", true)
+        ));
+        when(barrilService.listarStockPorCervezas(java.util.Set.of(20L), CapacidadBarril.L50)).thenReturn(List.of(
                 barril(4L, 20L, "Patagonia Stout", 50, 2, "100.000")
         ));
 
@@ -176,8 +181,8 @@ class StockServiceTest {
         assertThat(barriles50).extracting(StockBarrilItem::capacidadLitros).containsExactly(50);
 
         verify(barrilService).listarStock(10L, CapacidadBarril.L20);
-        verify(barrilService).listarStock(null, CapacidadBarril.L30);
-        verify(barrilService).listarStock(20L, CapacidadBarril.L50);
+        verify(barrilService).listarStockPorCervezas(java.util.Set.of(10L), CapacidadBarril.L30);
+        verify(barrilService).listarStockPorCervezas(java.util.Set.of(20L), CapacidadBarril.L50);
     }
 
     @Test

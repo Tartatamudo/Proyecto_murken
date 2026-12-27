@@ -58,3 +58,21 @@ La tabla `alertas_stock` SHALL exigir `CHECK (stock_actual_momento >= 0)` y `CHE
 #### Scenario: Resolución de alerta conserva valores del momento de apertura
 - **WHEN** un insumo con alerta `ACTIVA` aumenta su stock por encima del mínimo
 - **THEN** la alerta cambia a `RESUELTA` manteniendo intactos `stock_actual_momento` y `stock_minimo_momento` originales
+
+### Requirement: Paginación acotada compatible en el listado de alertas
+`GET /api/alertas` SHALL aceptar `page` (por defecto `0`, mínimo `0`) y `size` (por defecto `50`, entre `1` y `100`) además de `estado`, devolviendo un JSON array compatible y exponiendo los encabezados `X-Page`, `X-Size`, `X-Total-Count` y `X-Total-Pages`.
+
+#### Scenario: Consulta paginada de alertas
+- **WHEN** el cliente consulta `GET /api/alertas?estado=TODAS&page=0&size=2` existiendo más de 2 alertas
+- **THEN** el sistema responde HTTP `200 OK` con un arreglo JSON de tamaño `2` y los headers `X-Page`, `X-Size`, `X-Total-Count` y `X-Total-Pages`
+
+#### Scenario: Rechazo de paginación fuera de rango en alertas
+- **WHEN** el cliente consulta `GET /api/alertas?page=-1` o `GET /api/alertas?size=101`
+- **THEN** el sistema responde HTTP `400 Bad Request` en formato `ProblemDetail`
+
+### Requirement: Carga acotada de insumos y logging estructurado en Alertas
+`AlertaService` SHALL enriquecer las alertas consultando únicamente los insumos referenciados por la página o listado activo (sin *full-table scan*), y SHALL emitir logs estructurados `SLF4J` al crear una alerta `ACTIVA` o resolverla a `RESUELTA`.
+
+#### Scenario: Transición de alerta registrada en logs
+- **WHEN** la evaluación de un insumo crea o resuelve una alerta en `alertas_stock`
+- **THEN** `AlertaService` registra un evento estructurado `SLF4J` con `alertaId` e `insumoId` manteniendo la invariante `activa_insumo_id`

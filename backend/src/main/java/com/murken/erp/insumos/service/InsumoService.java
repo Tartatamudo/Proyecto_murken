@@ -10,7 +10,11 @@ import com.murken.erp.insumos.dto.InsumoResponse;
 import com.murken.erp.insumos.repository.InsumoRepository;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,6 +61,15 @@ public class InsumoService {
         Insumo insumo = insumoRepository.findById(id)
                 .orElseThrow(() -> new InsumoNotFoundException(id));
         return InsumoResponse.from(insumo);
+    }
+
+    public Map<Long, InsumoResponse> obtenerPorIds(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Map.of();
+        }
+        return insumoRepository.findAllById(ids).stream()
+                .map(InsumoResponse::from)
+                .collect(Collectors.toMap(InsumoResponse::id, Function.identity()));
     }
 
     @Transactional
