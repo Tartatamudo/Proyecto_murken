@@ -10,7 +10,6 @@ import com.murken.erp.stock.dto.StockCervezaItem;
 import com.murken.erp.stock.dto.StockGlobalResponse;
 import com.murken.erp.stock.dto.StockInsumoItem;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -86,24 +85,25 @@ public class StockService {
         CapacidadBarril capacidad = capacidadLitros != null
                 ? CapacidadBarril.fromLitros(capacidadLitros)
                 : null;
-        List<StockBarrilItem> items = barrilService.listarStock(cervezaId, capacidad).stream()
-                .map(StockBarrilItem::from)
-                .toList();
-        if (Boolean.TRUE.equals(soloActivos)) {
-            Set<Long> cervezasActivasIds = cervezaService.listar(Boolean.TRUE, null).stream()
-                    .map(CervezaResponse::id)
-                    .collect(Collectors.toSet());
-            items = items.stream()
-                    .filter(item -> cervezasActivasIds.contains(item.cervezaId()))
+        boolean filtrarActivos = Boolean.TRUE.equals(soloActivos);
+        boolean filtrarTexto = q != null && !q.isBlank();
+
+        if (!filtrarActivos && !filtrarTexto) {
+            return barrilService.listarStock(cervezaId, capacidad).stream()
+                    .map(StockBarrilItem::from)
                     .toList();
         }
-        if (q == null || q.isBlank()) {
-            return items;
+
+        Boolean filtroActivo = filtrarActivos ? Boolean.TRUE : null;
+        Set<Long> cervezaIds = cervezaService.listar(filtroActivo, filtrarTexto ? q.trim() : null).stream()
+                .map(CervezaResponse::id)
+                .filter(id -> cervezaId == null || cervezaId.equals(id))
+                .collect(Collectors.toSet());
+        if (cervezaIds.isEmpty()) {
+            return List.of();
         }
-        String termino = q.trim().toLowerCase(Locale.ROOT);
-        return items.stream()
-                .filter(item -> item.cervezaNombre() != null
-                        && item.cervezaNombre().toLowerCase(Locale.ROOT).contains(termino))
+        return barrilService.listarStockPorCervezas(cervezaIds, capacidad).stream()
+                .map(StockBarrilItem::from)
                 .toList();
     }
 }

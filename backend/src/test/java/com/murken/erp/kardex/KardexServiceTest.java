@@ -49,7 +49,6 @@ class KardexServiceTest {
             ReflectionTestUtils.setField(m, "id", 10L);
             return m;
         });
-        when(kardexQueryRepository.buscarPorId(10L)).thenReturn(Optional.empty());
 
         KardexMovimientoResponse entradaInsumo = kardexService.registrarEntradaInsumo(
                 1L, OrigenMovimientoKardex.COMPRA, 101L,

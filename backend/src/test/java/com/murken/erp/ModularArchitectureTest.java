@@ -9,11 +9,14 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import jakarta.persistence.Entity;
+import jakarta.persistence.PersistenceContext;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 class ModularArchitectureTest {
@@ -84,6 +87,15 @@ class ModularArchitectureTest {
         ArchRule rule = classes()
                 .that().resideInAPackage(BASE_PACKAGE + "..")
                 .should(notAccessForeignInternals);
+        rule.check(importedClasses);
+    }
+
+    @Test
+    void servicesAndComponentsShouldNotUseFieldInjection() {
+        ArchRule rule = fields()
+                .that().areDeclaredInClassesThat().resideInAPackage(BASE_PACKAGE + "..")
+                .should().notBeAnnotatedWith(Autowired.class)
+                .andShould().notBeAnnotatedWith(PersistenceContext.class);
         rule.check(importedClasses);
     }
 

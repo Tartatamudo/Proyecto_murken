@@ -59,4 +59,14 @@ class SecurityAndCorsTest {
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"))
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, not(containsString("DELETE"))));
     }
+
+    @Test
+    void corsExposesPaginationHeaders() throws Exception {
+        mockMvc.perform(get("/api/compras")
+                        .with(httpBasic("test-admin", "test-pass"))
+                        .header(HttpHeaders.ORIGIN, "http://localhost:5173"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                        containsString(PaginacionUtils.HEADER_TOTAL_COUNT)));
+    }
 }

@@ -18,8 +18,8 @@ import com.murken.erp.kardex.service.KardexBarrilLookup.KardexBarrilInfo;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -195,30 +195,35 @@ public class KardexService {
 
     private KardexMovimientoResponse registrarMovimiento(KardexMovimiento movimiento) {
         KardexMovimiento guardado = kardexRepository.saveAndFlush(movimiento);
-        return kardexQueryRepository.buscarPorId(guardado.getId())
-                .map(row -> enriquecer(List.of(row)).getFirst())
-                .orElseGet(() -> respuestaBasica(guardado));
+        return respuestaBasica(guardado);
     }
 
     private List<KardexMovimientoResponse> enriquecer(List<KardexRawRow> rows) {
         if (rows.isEmpty()) {
             return List.of();
         }
-        boolean needsInsumos = rows.stream().anyMatch(r -> r.insumoId() != null);
-        boolean needsCervezas = rows.stream().anyMatch(r -> r.cervezaId() != null);
-        boolean needsBarriles = rows.stream().anyMatch(r -> r.barrilStockId() != null);
+        Set<Long> insumoIds = rows.stream()
+                .map(KardexRawRow::insumoId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> cervezaIds = rows.stream()
+                .map(KardexRawRow::cervezaId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> barrilStockIds = rows.stream()
+                .map(KardexRawRow::barrilStockId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
 
-        Map<Long, InsumoResponse> insumos = needsInsumos
-                ? insumoService.listar(null, null).stream()
-                        .collect(Collectors.toMap(InsumoResponse::id, Function.identity()))
-                : Map.of();
-        Map<Long, CervezaResponse> cervezas = needsCervezas
-                ? cervezaService.listar(null, null).stream()
-                        .collect(Collectors.toMap(CervezaResponse::id, Function.identity()))
-                : Map.of();
-        Map<Long, KardexBarrilInfo> barriles = needsBarriles
-                ? kardexBarrilLookup.obtenerTodos()
-                : Map.of();
+        Map<Long, InsumoResponse> insumos = insumoIds.isEmpty()
+                ? Map.of()
+                : insumoService.obtenerPorIds(insumoIds);
+        Map<Long, CervezaResponse> cervezas = cervezaIds.isEmpty()
+                ? Map.of()
+                : cervezaService.obtenerPorIds(cervezaIds);
+        Map<Long, KardexBarrilInfo> barriles = barrilStockIds.isEmpty()
+                ? Map.of()
+                : kardexBarrilLookup.obtenerPorIds(barrilStockIds);
 
         return rows.stream().map(row -> {
             Integer capacidadBarrilLitros = null;

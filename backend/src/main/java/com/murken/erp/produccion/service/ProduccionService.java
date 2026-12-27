@@ -2,6 +2,7 @@ package com.murken.erp.produccion.service;
 
 import com.murken.erp.cervezas.dto.CervezaResponse;
 import com.murken.erp.cervezas.service.CervezaService;
+import com.murken.erp.insumos.domain.InsumoNotFoundException;
 import com.murken.erp.insumos.dto.InsumoResponse;
 import com.murken.erp.insumos.service.InsumoService;
 import com.murken.erp.kardex.domain.OrigenMovimientoKardex;
@@ -30,11 +31,18 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -44,6 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ProduccionService {
 
+    private static final Logger log = LoggerFactory.getLogger(ProduccionService.class);
     private static final int MAX_DESCRIPCION_KARDEX = 255;
     private static final BigDecimal CERO_ESCALADO = BigDecimal.ZERO.setScale(3, RoundingMode.HALF_UP);
 
@@ -80,7 +89,50 @@ public class ProduccionService {
             throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
         }
 
-        Specification<Produccion> spec = (root, query, cb) -> {
+        Specification<Produccion> spec = construirSpecification(recetaId, cervezaId, desde, hasta);
+        Sort orden = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
+        List<Produccion> producciones = produccionRepository.findAll(spec, orden);
+        return enriquecerProducciones(producciones);
+    }
+
+    public Page<ProduccionResponse> listar(
+            Long recetaId,
+            Long cervezaId,
+            OffsetDateTime desde,
+            OffsetDateTime hasta,
+            Pageable pageable
+    ) {
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
+        }
+
+        Specification<Produccion> spec = construirSpecification(recetaId, cervezaId, desde, hasta);
+        // Paginamos primero sin JOIN FETCH para evitar HHH90003004 (paginación en memoria sobre colección).
+        Page<Produccion> pagina = produccionRepository.findAll(spec, pageable);
+        if (pagina.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        List<Long> idsOrdenados = pagina.getContent().stream()
+                .map(Produccion::getId)
+                .toList();
+        Map<Long, Produccion> conInsumosPorId = produccionRepository.findWithInsumosByIdIn(idsOrdenados).stream()
+                .collect(Collectors.toMap(Produccion::getId, Function.identity()));
+        List<Produccion> produccionesOrdenadas = idsOrdenados.stream()
+                .map(conInsumosPorId::get)
+                .filter(p -> p != null)
+                .toList();
+
+        return new PageImpl<>(enriquecerProducciones(produccionesOrdenadas), pageable, pagina.getTotalElements());
+    }
+
+    private Specification<Produccion> construirSpecification(
+            Long recetaId,
+            Long cervezaId,
+            OffsetDateTime desde,
+            OffsetDateTime hasta
+    ) {
+        return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (recetaId != null) {
                 predicates.add(cb.equal(root.get("recetaId"), recetaId));
@@ -96,19 +148,28 @@ public class ProduccionService {
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
+    }
 
-        Sort orden = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
-        List<Produccion> producciones = produccionRepository.findAll(spec, orden);
+    private List<ProduccionResponse> enriquecerProducciones(List<Produccion> producciones) {
         if (producciones.isEmpty()) {
             return List.of();
         }
 
-        Map<Long, String> recetasPorId = recetaService.listar(null, null, null).stream()
-                .collect(Collectors.toMap(RecetaResponse::id, RecetaResponse::nombre));
-        Map<Long, String> cervezasPorId = cervezaService.listar(null, null).stream()
-                .collect(Collectors.toMap(CervezaResponse::id, CervezaResponse::nombre));
-        Map<Long, InsumoResponse> insumosPorId = insumoService.listar(null, null).stream()
-                .collect(Collectors.toMap(InsumoResponse::id, Function.identity()));
+        Set<Long> recetaIds = new HashSet<>();
+        Set<Long> cervezaIds = new HashSet<>();
+        Set<Long> insumoIds = new HashSet<>();
+        for (Produccion produccion : producciones) {
+            recetaIds.add(produccion.getRecetaId());
+            cervezaIds.add(produccion.getCervezaId());
+            for (ProduccionInsumo item : produccion.getInsumos()) {
+                insumoIds.add(item.getInsumoId());
+            }
+        }
+
+        Map<Long, String> recetasPorId = recetaService.obtenerNombresPorIds(recetaIds);
+        Map<Long, String> cervezasPorId = cervezaService.obtenerPorIds(cervezaIds).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().nombre()));
+        Map<Long, InsumoResponse> insumosPorId = insumoService.obtenerPorIds(insumoIds);
 
         return producciones.stream()
                 .map(produccion -> ProduccionResponse.from(
@@ -145,8 +206,16 @@ public class ProduccionService {
         List<FaltanteInsumoDto> faltantes = new ArrayList<>();
         boolean todosInsumosActivos = true;
 
+        Set<Long> insumoIds = ingredientesOrdenados.stream()
+                .map(RecetaInsumoProduccionDto::insumoId)
+                .collect(Collectors.toSet());
+        Map<Long, InsumoResponse> insumosPorId = insumoService.obtenerPorIds(insumoIds);
+
         for (RecetaInsumoProduccionDto ing : ingredientesOrdenados) {
-            InsumoResponse insumo = insumoService.obtenerPorId(ing.insumoId());
+            InsumoResponse insumo = insumosPorId.get(ing.insumoId());
+            if (insumo == null) {
+                throw new InsumoNotFoundException(ing.insumoId());
+            }
             if (!insumo.activo()) {
                 todosInsumosActivos = false;
             }
@@ -245,6 +314,12 @@ public class ProduccionService {
         }
 
         if (!faltantes.isEmpty()) {
+            log.warn(
+                    "evento=produccion_rechazada_faltantes recetaId={} cervezaId={} cantidadFaltantes={}",
+                    receta.recetaId(),
+                    cerveza.id(),
+                    faltantes.size()
+            );
             throw new InsumosInsuficientesException(receta.recetaId(), receta.recetaNombre(), faltantes);
         }
 
@@ -288,6 +363,14 @@ public class ProduccionService {
                 cervezaActualizada.stockLitros(),
                 construirDescripcionEntradaCerveza(guardada, receta, cervezaActualizada)
         );
+        log.info(
+                "evento=produccion_completada produccionId={} recetaId={} cervezaId={} litrosProducidos={} actor={}",
+                guardada.getId(),
+                receta.recetaId(),
+                cerveza.id(),
+                guardada.getLitrosProducidos(),
+                guardada.getCreatedBy()
+        );
 
         return ProduccionResponse.from(
                 guardada,
@@ -299,14 +382,10 @@ public class ProduccionService {
     }
 
     private Map<Long, InsumoResponse> cargarInsumosPorId(Produccion produccion) {
-        Map<Long, InsumoResponse> insumosPorId = new HashMap<>(
-                insumoService.listar(null, null).stream()
-                        .collect(Collectors.toMap(InsumoResponse::id, Function.identity()))
-        );
-        for (ProduccionInsumo item : produccion.getInsumos()) {
-            insumosPorId.computeIfAbsent(item.getInsumoId(), insumoService::obtenerPorId);
-        }
-        return insumosPorId;
+        Set<Long> insumoIds = produccion.getInsumos().stream()
+                .map(ProduccionInsumo::getInsumoId)
+                .collect(Collectors.toSet());
+        return new HashMap<>(insumoService.obtenerPorIds(insumoIds));
     }
 
     private static List<RecetaInsumoProduccionDto> ordenarIngredientes(List<RecetaInsumoProduccionDto> ingredientes) {

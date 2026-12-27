@@ -27,6 +27,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -271,10 +272,11 @@ class ProduccionServiceTest {
         );
         when(recetaService.obtenerRecetaParaProduccion(5L)).thenReturn(receta);
         when(cervezaService.obtenerPorId(2L)).thenReturn(cerveza(2L, "American IPA", "0.000", true));
-        when(insumoService.obtenerPorId(10L))
-                .thenReturn(insumo(10L, "Malta Pale", UnidadMedida.KG, "10.000", "5.000", true));
-        when(insumoService.obtenerPorId(20L))
-                .thenReturn(insumo(20L, "Lúpulo Citra", UnidadMedida.G, "200.000", "50.000", true));
+        when(insumoService.obtenerPorIds(any()))
+                .thenReturn(Map.of(
+                        10L, insumo(10L, "Malta Pale", UnidadMedida.KG, "10.000", "5.000", true),
+                        20L, insumo(20L, "Lúpulo Citra", UnidadMedida.G, "200.000", "50.000", true)
+                ));
 
         PrevisualizacionProduccionResponse conFaltantes = produccionService.previsualizar(5L);
         assertThat(conFaltantes.puedePreparar()).isFalse();
@@ -290,11 +292,16 @@ class ProduccionServiceTest {
                 )
         );
 
-        when(insumoService.obtenerPorId(10L))
-                .thenReturn(insumo(10L, "Malta Pale", UnidadMedida.KG, "30.000", "5.000", true));
+        when(insumoService.obtenerPorIds(any()))
+                .thenReturn(Map.of(
+                        10L, insumo(10L, "Malta Pale", UnidadMedida.KG, "30.000", "5.000", true),
+                        20L, insumo(20L, "Lúpulo Citra", UnidadMedida.G, "200.000", "50.000", true)
+                ));
         PrevisualizacionProduccionResponse sinFaltantes = produccionService.previsualizar(5L);
         assertThat(sinFaltantes.puedePreparar()).isTrue();
         assertThat(sinFaltantes.faltantes()).isEmpty();
+
+        verify(insumoService, never()).obtenerPorId(any());
 
         verify(insumoService, never()).obtenerBloqueado(any());
         verify(insumoService, never()).descontarStock(any(), any());

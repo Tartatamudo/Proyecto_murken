@@ -6,11 +6,7 @@ import com.murken.erp.kardex.domain.TipoMovimientoKardex;
 import com.murken.erp.kardex.dto.KardexFiltro;
 import com.murken.erp.kardex.dto.KardexPageResponse;
 import com.murken.erp.kardex.service.KardexService;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
+import com.murken.erp.shared.FechaFiltroParser;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -46,31 +42,9 @@ public class KardexController {
                 capacidadBarrilLitros,
                 tipoMovimiento,
                 origenTipo,
-                parsearFecha(desde, false),
-                parsearFecha(hasta, true)
+                FechaFiltroParser.parsear(desde, false),
+                FechaFiltroParser.parsear(hasta, true)
         );
         return kardexService.consultar(filtro, page, size);
-    }
-
-    private static OffsetDateTime parsearFecha(String valor, boolean finDeDia) {
-        if (valor == null || valor.isBlank()) {
-            return null;
-        }
-        String limpio = valor.trim();
-        try {
-            LocalDate fecha = LocalDate.parse(limpio);
-            return finDeDia
-                    ? fecha.atTime(LocalTime.MAX).atOffset(ZoneOffset.UTC)
-                    : fecha.atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
-        } catch (DateTimeParseException ignored) {
-            // Intentar formato ISO-8601 completo con zona horaria
-        }
-        try {
-            return OffsetDateTime.parse(limpio);
-        } catch (DateTimeParseException ex) {
-            throw new IllegalArgumentException(
-                    "Formato de fecha inválido: '" + limpio + "'. Use ISO-8601 o YYYY-MM-DD"
-            );
-        }
     }
 }

@@ -23,8 +23,12 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -34,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class CompraService {
 
+    private static final Logger log = LoggerFactory.getLogger(CompraService.class);
     private static final int MAX_DESCRIPCION_KARDEX = 255;
     private static final BigDecimal TOLERANCIA_TOTAL = new BigDecimal("0.01");
 
@@ -64,7 +69,42 @@ public class CompraService {
             throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
         }
 
-        Specification<Compra> spec = (root, query, cb) -> {
+        Specification<Compra> spec = construirSpecification(insumoId, estado, desde, hasta);
+        Sort orden = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
+        List<Compra> compras = compraRepository.findAll(spec, orden);
+        return enriquecerCompras(compras);
+    }
+
+    public Page<CompraResponse> listar(
+            Long insumoId,
+            EstadoCompra estado,
+            OffsetDateTime desde,
+            OffsetDateTime hasta,
+            Pageable pageable
+    ) {
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new IllegalArgumentException("La fecha 'desde' no puede ser posterior a 'hasta'");
+        }
+
+        Specification<Compra> spec = construirSpecification(insumoId, estado, desde, hasta);
+        Page<Compra> pagina = compraRepository.findAll(spec, pageable);
+        if (pagina.isEmpty()) {
+            return pagina.map(c -> CompraResponse.from(c, null, null, null));
+        }
+        Set<Long> insumoIds = pagina.getContent().stream()
+                .map(Compra::getInsumoId)
+                .collect(Collectors.toSet());
+        Map<Long, InsumoResponse> insumosPorId = insumoService.obtenerPorIds(insumoIds);
+        return pagina.map(compra -> toResponse(compra, insumosPorId.get(compra.getInsumoId())));
+    }
+
+    private Specification<Compra> construirSpecification(
+            Long insumoId,
+            EstadoCompra estado,
+            OffsetDateTime desde,
+            OffsetDateTime hasta
+    ) {
+        return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (insumoId != null) {
                 predicates.add(cb.equal(root.get("insumoId"), insumoId));
@@ -80,24 +120,25 @@ public class CompraService {
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
+    }
 
-        Sort orden = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
-        List<Compra> compras = compraRepository.findAll(spec, orden);
+    private List<CompraResponse> enriquecerCompras(List<Compra> compras) {
         if (compras.isEmpty()) {
             return List.of();
         }
-
-        Map<Long, InsumoResponse> insumosPorId = insumoService.listar(null, null).stream()
-                .collect(Collectors.toMap(InsumoResponse::id, Function.identity()));
-
+        Set<Long> insumoIds = compras.stream()
+                .map(Compra::getInsumoId)
+                .collect(Collectors.toSet());
+        Map<Long, InsumoResponse> insumosPorId = insumoService.obtenerPorIds(insumoIds);
         return compras.stream()
-                .map(compra -> {
-                    InsumoResponse insumo = insumosPorId.get(compra.getInsumoId());
-                    String insumoNombre = insumo != null ? insumo.nombre() : null;
-                    String unidadMedida = insumo != null ? insumo.unidadMedida().getCodigo() : null;
-                    return CompraResponse.from(compra, insumoNombre, unidadMedida, null);
-                })
+                .map(compra -> toResponse(compra, insumosPorId.get(compra.getInsumoId())))
                 .toList();
+    }
+
+    private static CompraResponse toResponse(Compra compra, InsumoResponse insumo) {
+        String insumoNombre = insumo != null ? insumo.nombre() : null;
+        String unidadMedida = insumo != null ? insumo.unidadMedida().getCodigo() : null;
+        return CompraResponse.from(compra, insumoNombre, unidadMedida, null);
     }
 
     public CompraResponse obtenerPorId(Long id) {
@@ -142,6 +183,14 @@ public class CompraService {
                 actualizado.stockActual(),
                 descripcion
         );
+        log.info(
+                "evento=compra_registrada compraId={} insumoId={} cantidad={} costoTotal={} actor={}",
+                guardada.getId(),
+                insumo.id(),
+                guardada.getCantidad(),
+                guardada.getCostoTotal(),
+                guardada.getCreatedBy()
+        );
 
         return CompraResponse.from(
                 guardada,
@@ -174,6 +223,13 @@ public class CompraService {
                 anulada.getCantidad(),
                 actualizado.stockActual(),
                 descripcion
+        );
+        log.info(
+                "evento=compra_anulada compraId={} insumoId={} cantidad={} actor={}",
+                anulada.getId(),
+                anulada.getInsumoId(),
+                anulada.getCantidad(),
+                anulada.getAnuladoPor()
         );
 
         return CompraResponse.from(

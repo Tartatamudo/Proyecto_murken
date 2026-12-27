@@ -1,6 +1,7 @@
 package com.murken.erp.produccion.repository;
 
 import com.murken.erp.produccion.domain.Produccion;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Sort;
@@ -18,6 +19,9 @@ public interface ProduccionRepository extends JpaRepository<Produccion, Long>, J
     @Override
     @EntityGraph(attributePaths = "insumos")
     List<Produccion> findAll(Specification<Produccion> spec, Sort sort);
+
+    @EntityGraph(attributePaths = "insumos")
+    List<Produccion> findWithInsumosByIdIn(Collection<Long> ids);
 
     @EntityGraph(attributePaths = "insumos")
     Optional<Produccion> findWithInsumosById(Long id);

@@ -14,7 +14,9 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -51,6 +53,7 @@ class AlertaServiceTest {
         when(insumoService.obtenerPorId(2L)).thenReturn(igual);
         when(alertaRepository.findByActivaInsumoId(1L)).thenReturn(Optional.empty());
         when(alertaRepository.findByActivaInsumoId(2L)).thenReturn(Optional.empty());
+        when(alertaRepository.saveAndFlush(any(AlertaStock.class))).thenAnswer(inv -> inv.getArgument(0));
 
         alertaService.evaluarInsumo(1L);
         alertaService.onInsumoStockModificado(new InsumoStockModificadoEvent(2L));
@@ -109,6 +112,7 @@ class AlertaServiceTest {
                 .thenReturn(Optional.of(activaInicial))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.empty());
+        when(alertaRepository.saveAndFlush(any(AlertaStock.class))).thenAnswer(inv -> inv.getArgument(0));
 
         alertaService.evaluarInsumo(1L);
 
@@ -152,7 +156,9 @@ class AlertaServiceTest {
         when(alertaRepository.findByEstadoOrderByCreadaEnDescIdDesc(EstadoAlerta.RESUELTA)).thenReturn(List.of(resuelta));
         when(alertaRepository.findAllByOrderByCreadaEnDescIdDesc()).thenReturn(List.of(activa, resuelta));
         when(alertaRepository.countByEstado(EstadoAlerta.ACTIVA)).thenReturn(1L);
-        when(insumoService.listar(null, null)).thenReturn(List.of(insumo1, insumo2));
+        when(insumoService.obtenerPorIds(Set.of(1L))).thenReturn(Map.of(1L, insumo1));
+        when(insumoService.obtenerPorIds(Set.of(2L))).thenReturn(Map.of(2L, insumo2));
+        when(insumoService.obtenerPorIds(Set.of(1L, 2L))).thenReturn(Map.of(1L, insumo1, 2L, insumo2));
 
         List<AlertaResponse> activas = alertaService.listarActivas();
         assertThat(activas).hasSize(1);

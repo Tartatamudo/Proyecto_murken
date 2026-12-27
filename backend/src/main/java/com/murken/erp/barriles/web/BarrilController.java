@@ -7,14 +7,14 @@ import com.murken.erp.barriles.dto.BarrilStockResponse;
 import com.murken.erp.barriles.dto.EmbarriladoResponse;
 import com.murken.erp.barriles.dto.EmbarrilarRequest;
 import com.murken.erp.barriles.service.BarrilService;
+import com.murken.erp.shared.FechaFiltroParser;
+import com.murken.erp.shared.PaginacionUtils;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeParseException;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/barriles")
 public class BarrilController {
+
+    private static final Sort ORDEN_DEFAULT = Sort.by(Sort.Order.desc("fecha"), Sort.Order.desc("id"));
 
     private final BarrilService barrilService;
 
@@ -46,18 +48,23 @@ public class BarrilController {
     }
 
     @GetMapping("/embarrilados")
-    public List<EmbarriladoResponse> listarEmbarrilados(
+    public ResponseEntity<List<EmbarriladoResponse>> listarEmbarrilados(
             @RequestParam(required = false) Long cervezaId,
             @RequestParam(required = false) EstadoEmbarrilado estado,
             @RequestParam(required = false) String desde,
-            @RequestParam(required = false) String hasta
+            @RequestParam(required = false) String hasta,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size
     ) {
-        return barrilService.listarEmbarrilados(
+        Pageable pageable = PaginacionUtils.crearPageable(page, size, ORDEN_DEFAULT);
+        Page<EmbarriladoResponse> pagina = barrilService.listarEmbarrilados(
                 cervezaId,
                 estado,
-                parsearFecha(desde, false),
-                parsearFecha(hasta, true)
+                FechaFiltroParser.parsear(desde, false),
+                FechaFiltroParser.parsear(hasta, true),
+                pageable
         );
+        return PaginacionUtils.responderPagina(pagina, pagina.getContent());
     }
 
     @GetMapping("/embarrilados/{id}")
@@ -79,27 +86,5 @@ public class BarrilController {
             @Valid @RequestBody AnularEmbarriladoRequest request
     ) {
         return barrilService.anularEmbarrilado(id, request);
-    }
-
-    private static OffsetDateTime parsearFecha(String valor, boolean finDeDia) {
-        if (valor == null || valor.isBlank()) {
-            return null;
-        }
-        String limpio = valor.trim();
-        try {
-            LocalDate fecha = LocalDate.parse(limpio);
-            return finDeDia
-                    ? fecha.atTime(LocalTime.MAX).atOffset(ZoneOffset.UTC)
-                    : fecha.atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
-        } catch (DateTimeParseException ignored) {
-            // Intentar formato ISO-8601 completo con zona horaria
-        }
-        try {
-            return OffsetDateTime.parse(limpio);
-        } catch (DateTimeParseException ex) {
-            throw new IllegalArgumentException(
-                    "Formato de fecha inválido: '" + limpio + "'. Use ISO-8601 o YYYY-MM-DD"
-            );
-        }
     }
 }
