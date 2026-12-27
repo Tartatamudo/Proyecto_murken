@@ -1,10 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '@/App.vue'
 import { ApiError } from '@/api/client'
 import * as alertasApi from '@/modules/alertas/api'
+import {
+  AUTH_TOKEN_STORAGE_KEY,
+  AUTH_USER_STORAGE_KEY,
+  encodeBasicToken,
+} from '@/stores/auth'
 import * as dashboardApi from '../api'
 import type { DashboardResumen } from '../types'
 import DashboardView from '../views/DashboardView.vue'
@@ -180,8 +185,13 @@ async function mountDashboardView() {
 
 describe('DashboardView', () => {
   beforeEach(() => {
+    sessionStorage.clear()
     setActivePinia(createPinia())
     vi.restoreAllMocks()
+  })
+
+  afterEach(() => {
+    sessionStorage.clear()
   })
 
   it('renders inverted pyramid with clickable KPIs, 4 quick actions, priority alerts with purchase link, es-CL formatting, and readable Kardex labels', async () => {
@@ -322,6 +332,9 @@ describe('DashboardView', () => {
   })
 
   it('renders grouped Sidebar (3 groups, 11 modules), clean Topbar without health indicator, collapsible toggle, and alertas-badge in App.vue', async () => {
+    sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, encodeBasicToken('operador', 'test-pass'))
+    sessionStorage.setItem(AUTH_USER_STORAGE_KEY, 'operador')
+
     vi.spyOn(dashboardApi, 'getDashboard').mockResolvedValue(makeResumen())
     vi.spyOn(alertasApi, 'fetchAlertasResumen').mockResolvedValue({ totalActivas: 1 })
 

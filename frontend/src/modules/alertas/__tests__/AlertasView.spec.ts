@@ -1,9 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '@/App.vue'
 import { ApiError } from '@/api/client'
+import {
+  AUTH_TOKEN_STORAGE_KEY,
+  AUTH_USER_STORAGE_KEY,
+  encodeBasicToken,
+} from '@/stores/auth'
 import * as alertasApi from '../api'
 import { useAlertasStore } from '../store'
 import type { AlertaStock } from '../types'
@@ -37,8 +42,13 @@ function mountView() {
 
 describe('AlertasView', () => {
   beforeEach(() => {
+    sessionStorage.clear()
     setActivePinia(createPinia())
     vi.restoreAllMocks()
+  })
+
+  afterEach(() => {
+    sessionStorage.clear()
   })
 
   it('renders active and resolved alerts in read-only mode with es-CL formatting and inactive insumo indicator', async () => {
@@ -158,6 +168,9 @@ describe('AlertasView', () => {
   })
 
   it('renders global alertas-badge in App.vue and updates when totalActivas changes', async () => {
+    sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, encodeBasicToken('operador', 'test-pass'))
+    sessionStorage.setItem(AUTH_USER_STORAGE_KEY, 'operador')
+
     vi.spyOn(alertasApi, 'fetchAlertasResumen')
       .mockResolvedValueOnce({ totalActivas: 4 })
       .mockResolvedValueOnce({ totalActivas: 1 })

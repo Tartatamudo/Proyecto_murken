@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
 import AppTopbar from '@/components/AppTopbar.vue'
+import LoginGate from '@/components/auth/LoginGate.vue'
 import ToastContainer from '@/components/ToastContainer.vue'
 import { useAlertasStore } from '@/modules/alertas/store'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
 const alertasStore = useAlertasStore()
+const authStore = useAuthStore()
 
 const sidebarCollapsed = ref(false)
 const mobileMenuOpen = ref(false)
@@ -31,13 +34,21 @@ watch(
   },
 )
 
-onMounted(() => {
-  void alertasStore.refrescarResumen()
-})
+watch(
+  () => authStore.isAuthenticated,
+  (authenticated) => {
+    if (authenticated) {
+      void alertasStore.refrescarResumen()
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-stone-50 text-stone-900">
+  <LoginGate v-if="!authStore.isAuthenticated" />
+
+  <div v-else class="flex min-h-screen flex-col bg-stone-50 text-stone-900">
     <AppTopbar
       :sidebar-collapsed="sidebarCollapsed"
       :mobile-menu-open="mobileMenuOpen"
@@ -55,7 +66,7 @@ onMounted(() => {
         <RouterView />
       </main>
     </div>
-
-    <ToastContainer />
   </div>
+
+  <ToastContainer />
 </template>

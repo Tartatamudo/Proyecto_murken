@@ -34,6 +34,25 @@ export class ApiError<TExtra extends object = Record<string, unknown>> extends E
 
 export interface ApiRequestOptions extends RequestInit {
   timeoutMs?: number
+  skipUnauthorizedHandler?: boolean
+}
+
+const UNAUTHORIZED_MESSAGE = 'Sesión no autorizada o credenciales inválidas.'
+
+let authTokenProvider: (() => string | null) | null = null
+let unauthorizedHandler: (() => void) | null = null
+
+export function setAuthTokenProvider(provider: (() => string | null) | null): void {
+  authTokenProvider = provider
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler
+}
+
+export function resetAuthHandlers(): void {
+  authTokenProvider = null
+  unauthorizedHandler = null
 }
 
 export function isAbortError(err: unknown): boolean {
@@ -75,7 +94,19 @@ export async function apiRequest<T, TExtra extends object = Record<string, unkno
   init?: ApiRequestOptions,
 ): Promise<T> {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
-  const { headers: initHeaders, signal: externalSignal, timeoutMs, ...restInit } = init ?? {}
+  const {
+    headers: initHeaders,
+    signal: externalSignal,
+    timeoutMs,
+    skipUnauthorizedHandler,
+    ...restInit
+  } = init ?? {}
+
+  const callerHeaders = normalizeHeaders(initHeaders)
+  const hasCallerAuth = Object.keys(callerHeaders).some(
+    (key) => key.toLowerCase() === 'authorization',
+  )
+  const authToken = hasCallerAuth ? null : (authTokenProvider?.() ?? null)
 
   const controller = new AbortController()
   let timedOut = false
@@ -109,7 +140,8 @@ export async function apiRequest<T, TExtra extends object = Record<string, unkno
         ...(restInit.body !== undefined && restInit.body !== null
           ? { 'Content-Type': 'application/json' }
           : {}),
-        ...normalizeHeaders(initHeaders),
+        ...(authToken ? { Authorization: `Basic ${authToken}` } : {}),
+        ...callerHeaders,
       },
     })
   } catch (err) {
@@ -157,6 +189,12 @@ export async function apiRequest<T, TExtra extends object = Record<string, unkno
 
   if (!response.ok) {
     const problem = (payload ?? undefined) as (ProblemDetail<TExtra> & Partial<TExtra>) | undefined
+    if (response.status === 401) {
+      if (!skipUnauthorizedHandler) {
+        unauthorizedHandler?.()
+      }
+      throw new ApiError<TExtra>(UNAUTHORIZED_MESSAGE, 401, problem)
+    }
     const message = problem?.detail || problem?.title || `Error HTTP ${response.status}`
     throw new ApiError<TExtra>(message, response.status, problem)
   }
