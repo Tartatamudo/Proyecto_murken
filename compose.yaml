@@ -4,15 +4,15 @@ services:
     container_name: murken-erp-postgres
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     environment:
-      POSTGRES_DB: murken_erp
-      POSTGRES_USER: murken
-      POSTGRES_PASSWORD: murken_dev
+      POSTGRES_DB: ${POSTGRES_DB:-murken_erp}
+      POSTGRES_USER: ${POSTGRES_USER:-murken}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-murken_dev}
     volumes:
       - murken_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U murken -d murken_erp"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 5s
       retries: 10
