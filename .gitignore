@@ -4,7 +4,11 @@
 .DS_Store
 Thumbs.db
 .env
-.env.local
+.env.*
+!.env.example
+
+# Salidas generadas
+output/
 
 # Backend (Maven / Java)
 backend/target/
