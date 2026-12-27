@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { Bell, Menu } from 'lucide-vue-next'
+import { Bell, LogOut, Menu } from 'lucide-vue-next'
 import { useAlertasStore } from '@/modules/alertas/store'
+import { useAuthStore } from '@/stores/auth'
 
 const props = defineProps<{
   sidebarCollapsed: boolean
@@ -40,6 +41,7 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const alertasStore = useAlertasStore()
+const authStore = useAuthStore()
 
 const FALLBACK_TITLES: Record<string, string> = {
   '/': 'Inicio',
@@ -121,6 +123,27 @@ const activeTitle = computed(() => {
             {{ alertasStore.totalActivas }}
           </span>
         </RouterLink>
+
+        <template v-if="authStore.isAuthenticated">
+          <span
+            data-testid="topbar-username"
+            class="hidden max-w-36 truncate text-xs font-medium text-stone-600 sm:inline"
+          >
+            {{ authStore.username }}
+          </span>
+
+          <button
+            type="button"
+            data-testid="logout-btn"
+            aria-label="Cerrar sesión"
+            title="Cerrar sesión"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-100 hover:text-stone-900"
+            @click="authStore.logout()"
+          >
+            <LogOut :size="15" :stroke-width="1.75" aria-hidden="true" />
+            <span class="hidden sm:inline">Cerrar sesión</span>
+          </button>
+        </template>
       </div>
     </div>
   </header>

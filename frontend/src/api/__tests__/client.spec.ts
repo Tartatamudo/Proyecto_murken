@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, apiRequest, isAbortError } from '../client'
+import {
+  ApiError,
+  apiRequest,
+  isAbortError,
+  resetAuthHandlers,
+  setAuthTokenProvider,
+  setUnauthorizedHandler,
+} from '../client'
 
 describe('apiRequest', () => {
   afterEach(() => {
+    resetAuthHandlers()
     vi.restoreAllMocks()
   })
 
@@ -101,5 +109,88 @@ describe('apiRequest', () => {
       status: 0,
       message: 'La solicitud tardó demasiado. Intenta nuevamente.',
     })
+  })
+
+  it('injects Authorization Basic header when token provider returns a token', async () => {
+    setAuthTokenProvider(() => 'b3BlcmFkb3I6c2VjcmV0bw==')
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ totalActivas: 0 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    )
+
+    await apiRequest('/alertas/resumen')
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/alertas/resumen',
+      expect.objectContaining({
+        headers: {
+          Accept: 'application/json',
+          Authorization: 'Basic b3BlcmFkb3I6c2VjcmV0bw==',
+        },
+      }),
+    )
+  })
+
+  it('preserves explicit Authorization header from caller even in lowercase', async () => {
+    setAuthTokenProvider(() => 'token-del-store')
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ totalActivas: 1 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    )
+
+    await apiRequest('/alertas/resumen', {
+      headers: {
+        authorization: 'Basic token-explicito',
+      },
+    })
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/alertas/resumen',
+      expect.objectContaining({
+        headers: {
+          Accept: 'application/json',
+          authorization: 'Basic token-explicito',
+        },
+      }),
+    )
+  })
+
+  it('triggers unauthorized handler on 401 and skips it when skipUnauthorizedHandler is true', async () => {
+    const onUnauthorized = vi.fn()
+    setUnauthorizedHandler(onUnauthorized)
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: 401 }), {
+          status: 401,
+          headers: { 'content-type': 'application/problem+json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: 401 }), {
+          status: 401,
+          headers: { 'content-type': 'application/problem+json' },
+        }),
+      )
+
+    await expect(apiRequest('/insumos')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 401,
+      message: 'Sesión no autorizada o credenciales inválidas.',
+    })
+    expect(onUnauthorized).toHaveBeenCalledTimes(1)
+
+    await expect(
+      apiRequest('/alertas/resumen', { skipUnauthorizedHandler: true }),
+    ).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 401,
+      message: 'Sesión no autorizada o credenciales inválidas.',
+    })
+    expect(onUnauthorized).toHaveBeenCalledTimes(1)
   })
 })
