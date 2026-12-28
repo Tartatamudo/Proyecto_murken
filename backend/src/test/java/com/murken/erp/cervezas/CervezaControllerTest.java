@@ -2,14 +2,16 @@ package com.murken.erp.cervezas;
 
 import com.murken.erp.cervezas.dto.CervezaRequest;
 import com.murken.erp.cervezas.dto.CervezaResponse;
-import com.murken.erp.cervezas.repository.CervezaRepository;
 import com.murken.erp.cervezas.service.CervezaService;
+import com.murken.erp.shared.TestDatabaseCleaner;
 import java.math.BigDecimal;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
@@ -32,17 +34,22 @@ class CervezaControllerTest {
     private WebApplicationContext context;
 
     @Autowired
-    private CervezaRepository cervezaRepository;
+    private CervezaService cervezaService;
 
     @Autowired
-    private CervezaService cervezaService;
+    private JdbcTemplate jdbcTemplate;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         this.mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
-        cervezaRepository.deleteAll();
+        TestDatabaseCleaner.cleanAll(jdbcTemplate);
+    }
+
+    @AfterEach
+    void tearDown() {
+        TestDatabaseCleaner.cleanAll(jdbcTemplate);
     }
 
     @Test

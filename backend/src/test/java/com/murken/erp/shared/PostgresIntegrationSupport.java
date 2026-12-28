@@ -19,6 +19,8 @@ public abstract class PostgresIntegrationSupport {
 
     @DynamicPropertySource
     static void configurePostgresProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.flyway.locations", () -> "classpath:db/migration,classpath:db/migration-postgres");
+
         String externalUrl = resolveSetting("PG_TEST_URL", null);
         if (externalUrl != null && !externalUrl.isBlank()) {
             registry.add("spring.datasource.url", () -> externalUrl);
