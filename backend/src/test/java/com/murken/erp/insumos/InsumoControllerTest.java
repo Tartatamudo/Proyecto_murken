@@ -3,8 +3,8 @@ package com.murken.erp.insumos;
 import com.murken.erp.insumos.domain.UnidadMedida;
 import com.murken.erp.insumos.dto.InsumoRequest;
 import com.murken.erp.insumos.dto.InsumoResponse;
-import com.murken.erp.insumos.repository.InsumoRepository;
 import com.murken.erp.insumos.service.InsumoService;
+import com.murken.erp.shared.TestDatabaseCleaner;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,9 +34,6 @@ class InsumoControllerTest {
     private WebApplicationContext context;
 
     @Autowired
-    private InsumoRepository insumoRepository;
-
-    @Autowired
     private InsumoService insumoService;
 
     @Autowired
@@ -47,14 +44,12 @@ class InsumoControllerTest {
     @BeforeEach
     void setUp() {
         this.mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
-        jdbcTemplate.execute("DELETE FROM alertas_stock");
-        insumoRepository.deleteAll();
+        TestDatabaseCleaner.cleanAll(jdbcTemplate);
     }
 
     @AfterEach
     void tearDown() {
-        jdbcTemplate.execute("DELETE FROM alertas_stock");
-        insumoRepository.deleteAll();
+        TestDatabaseCleaner.cleanAll(jdbcTemplate);
     }
 
     @Test
