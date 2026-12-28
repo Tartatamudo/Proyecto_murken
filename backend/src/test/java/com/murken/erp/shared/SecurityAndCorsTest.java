@@ -44,7 +44,14 @@ class SecurityAndCorsTest {
     @Test
     void apiEndpointsRequireAuthentication() throws Exception {
         mockMvc.perform(get("/api/dashboard"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE))
+                .andExpect(jsonPath("$.status").value(401));
+
+        mockMvc.perform(get("/api/dashboard").with(httpBasic("admin", "wrong")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE))
+                .andExpect(jsonPath("$.status").value(401));
 
         mockMvc.perform(get("/api/dashboard").with(httpBasic("test-admin", "test-pass")))
                 .andExpect(status().isOk());
